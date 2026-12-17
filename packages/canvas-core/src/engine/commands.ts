@@ -92,6 +92,26 @@ export function createElements(
   return parsed;
 }
 
+/**
+ * Replaces every element in the document with the given set in one
+ * transaction. Used by snapshot restore: fresh Y.Maps are written for all
+ * restored elements so the result matches the snapshot exactly. The local
+ * origin keeps the restore undoable with Ctrl/Cmd+Z.
+ */
+export function replaceElements(
+  doc: Y.Doc,
+  elements: readonly CanvasElement[],
+  origin: unknown = LOCAL_ORIGIN,
+): CanvasElement[] {
+  const parsed = elements.map((element) => canvasElementSchema.parse(element));
+  const map = getElementsMap(doc);
+  doc.transact(() => {
+    for (const key of [...map.keys()]) map.delete(key);
+    for (const element of parsed) writeNewElement(map, element);
+  }, origin);
+  return parsed;
+}
+
 export interface ElementPatch {
   x?: number;
   y?: number;

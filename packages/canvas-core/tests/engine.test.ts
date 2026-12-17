@@ -20,6 +20,7 @@ import {
   patchElement,
   preparePaste,
   readElement,
+  replaceElements,
   resolveConnectorPoints,
   setElementStyle,
   zKeysForAppend,
@@ -293,6 +294,47 @@ describe("clipboard", () => {
       expect(connector.end.elementId).toBe("ext");
     }
     expect(materializeElements(doc)).toHaveLength(8);
+  });
+});
+
+describe("replaceElements (snapshot restore)", () => {
+  it("replaces the whole element set and keeps the restore undoable", () => {
+    const doc = new Y.Doc();
+    initDocument(doc);
+    const history = createLocalHistory(doc);
+    createElement(doc, rect("old", "a0", 10, 10));
+    createElement(doc, createStickyElement({ id: "keep", z: "a1", x: 20, y: 20, text: "before" }));
+    history.stopCapturing();
+
+    const snapshot = [
+      rect("keep", "a0", 5, 6),
+      rect("restored", "a1", 40, 50),
+      rect("ghost", "a2", 70, 80),
+    ];
+    replaceElements(doc, snapshot);
+
+    expect(materializeElements(doc).map((element) => element.id)).toEqual([
+      "keep",
+      "restored",
+      "ghost",
+    ]);
+    expect(boxX(readElement(doc, "keep"))).toBe(5);
+    expect(readElement(doc, "old")).toBeNull();
+
+    history.stopCapturing();
+    expect(history.undo()).toBe(true);
+    const afterUndo = materializeElements(doc);
+    expect(afterUndo.map((element) => element.id).sort()).toEqual(["keep", "old"]);
+    expect(boxX(readElement(doc, "keep"))).toBe(20);
+  });
+
+  it("validates elements before mutating the document", () => {
+    const doc = new Y.Doc();
+    initDocument(doc);
+    createElement(doc, rect("a", "a0"));
+    const invalid = { ...rect("bad", "a1"), width: 0 };
+    expect(() => replaceElements(doc, [invalid])).toThrow();
+    expect(materializeElements(doc).map((element) => element.id)).toEqual(["a"]);
   });
 });
 

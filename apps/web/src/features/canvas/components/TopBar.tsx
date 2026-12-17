@@ -9,6 +9,7 @@ import {
   CloudOff,
   Download,
   FileCode,
+  History,
   Image as ImageIcon,
   Lock,
   Share2,
@@ -30,6 +31,7 @@ import { apiFetch, errorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useBoardRuntime } from "../runtime";
 import { useCanvasStore } from "../store";
+import { HistoryDialog } from "./HistoryDialog";
 import { ShareDialog } from "./ShareDialog";
 
 function BoardTitle({ board }: { board: BoardDto }) {
@@ -268,6 +270,7 @@ export function TopBar({ board, user }: { board: BoardDto; user: UserDto }) {
   const boardRole = useCanvasStore((state) => state.boardRole);
   const canEdit = useCanvasStore((state) => state.canEdit);
   const [shareOpen, setShareOpen] = React.useState(false);
+  const [historyOpen, setHistoryOpen] = React.useState(false);
 
   const userDto: UserDto = {
     id: user.id,
@@ -299,6 +302,16 @@ export function TopBar({ board, user }: { board: BoardDto; user: UserDto }) {
         <Button
           variant="outline"
           size="sm"
+          onClick={() => setHistoryOpen(true)}
+          aria-label="Version history"
+          data-testid="history-button"
+        >
+          <History />
+          <span className="hidden md:inline">History</span>
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => setShareOpen(true)}
           data-testid="share-button"
         >
@@ -309,6 +322,9 @@ export function TopBar({ board, user }: { board: BoardDto; user: UserDto }) {
         <UserMenu user={userDto} />
       </div>
 
+      {historyOpen ? (
+        <HistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} boardId={board.id} />
+      ) : null}
       {shareOpen ? (
         <ShareDialog
           open={shareOpen}

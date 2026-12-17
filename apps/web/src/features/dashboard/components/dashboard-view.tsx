@@ -12,6 +12,7 @@ import {
   Plus,
   SquarePen,
   Trash2,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { BoardDto, Page, Pagination, UserDto, WorkspaceDto } from "@forma/shared";
@@ -33,6 +34,7 @@ import {
   DeleteDialog,
   RenameDialog,
 } from "./dialogs";
+import { WorkspaceMembersDialog } from "./workspace-members-dialog";
 
 const PAGE_LIMIT = 9;
 
@@ -43,6 +45,7 @@ type DialogState =
   | { type: "rename-board"; board: BoardDto }
   | { type: "delete-board"; board: BoardDto }
   | { type: "delete-workspace"; workspace: WorkspaceDto }
+  | { type: "workspace-members"; workspace: WorkspaceDto }
   | null;
 
 export function DashboardView({
@@ -229,7 +232,18 @@ export function DashboardView({
               </>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {activeWorkspace ? (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  setDialog({ type: "workspace-members", workspace: activeWorkspace })
+                }
+                data-testid="workspace-members-button"
+              >
+                <Users /> Members
+              </Button>
+            ) : null}
             <Button
               onClick={() =>
                 setDialog({
@@ -398,6 +412,16 @@ export function DashboardView({
         <DeleteWorkspaceDialog
           workspace={dialog.workspace}
           onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog?.type === "workspace-members" ? (
+        <WorkspaceMembersDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDialog(null);
+          }}
+          workspace={dialog.workspace}
+          currentUserId={user.id}
         />
       ) : null}
     </div>

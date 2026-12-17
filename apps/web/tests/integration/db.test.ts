@@ -34,6 +34,7 @@ describe("migrations on a clean database", () => {
       "board_members",
       "board_snapshots",
       "boards",
+      "rate_limits",
       "sessions",
       "users",
       "verifications",
@@ -60,7 +61,7 @@ describe("migrations on a clean database", () => {
 describe("database constraints", () => {
   async function seed(): Promise<{ workspaceId: string; boardId: string }> {
     await db.execute(
-      sql`truncate table users, workspaces, workspace_members, boards, board_members, board_documents, board_snapshots restart identity cascade`,
+      sql`truncate table users, workspaces, workspace_members, boards, board_members, board_documents, board_snapshots, rate_limits restart identity cascade`,
     );
     await db.insert(users).values([
       { id: "u1", name: "One", email: "one@example.com" },

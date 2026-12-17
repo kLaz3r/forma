@@ -1,54 +1,67 @@
+import { sql } from "drizzle-orm";
 import { ApiError } from "./api";
-
-interface Bucket {
-  count: number;
-  resetAt: number;
-}
-
-interface RateLimitGlobal {
-  __formaRateLimit?: Map<string, Bucket>;
-}
-
-const globalForRateLimit = globalThis as unknown as RateLimitGlobal;
-
-function buckets(): Map<string, Bucket> {
-  if (!globalForRateLimit.__formaRateLimit) {
-    globalForRateLimit.__formaRateLimit = new Map();
-  }
-  return globalForRateLimit.__formaRateLimit;
-}
+import { getDb } from "./db";
 
 export interface RateLimitOptions {
   limit: number;
   windowMs: number;
 }
 
+let callsSinceCleanup = 0;
+const CLEANUP_EVERY = 200;
+
+const RATE_LIMITED_MESSAGE = "Too many requests. Please slow down and try again shortly.";
+
 /**
- * Simple in-memory fixed-window rate limiter. Good enough for a single web
- * instance; swap for a shared store (e.g. Postgres/Redis) when scaling out.
+ * Fixed-window rate limiter backed by the shared `rate_limits` table in
+ * Postgres. Counters are updated atomically with a single upsert so limits
+ * hold across any number of web instances. Expired rows are cleaned up
+ * opportunistically.
  */
-export function enforceRateLimit(key: string, options: RateLimitOptions): void {
-  const store = buckets();
-  const now = Date.now();
-  if (store.size > 5_000) {
-    for (const [bucketKey, bucket] of store) {
-      if (bucket.resetAt <= now) store.delete(bucketKey);
+export async function enforceRateLimit(key: string, options: RateLimitOptions): Promise<void> {
+  const db = getDb();
+  const now = new Date();
+  const windowReset = new Date(now.getTime() + options.windowMs);
+
+  try {
+    const result = await db.execute<{ count: number; reset_at: Date | string }>(sql`
+      insert into rate_limits (key, count, reset_at)
+      values (${key}, 1, ${windowReset})
+      on conflict (key) do update set
+        count = case when rate_limits.reset_at <= ${now} then 1 else rate_limits.count + 1 end,
+        reset_at = case
+          when rate_limits.reset_at <= ${now} then ${windowReset}
+          else rate_limits.reset_at
+        end
+      returning count, reset_at
+    `);
+    const row = result.rows[0];
+    if (row && row.count > options.limit) {
+      const resetAt = row.reset_at instanceof Date ? row.reset_at : new Date(row.reset_at);
+      const retryAfter = Math.max(1, Math.ceil((resetAt.getTime() - now.getTime()) / 1000));
+      throw new ApiError(429, "RATE_LIMITED", RATE_LIMITED_MESSAGE, {
+        headers: { "Retry-After": String(retryAfter) },
+      });
     }
-  }
-  const existing = store.get(key);
-  if (!existing || existing.resetAt <= now) {
-    store.set(key, { count: 1, resetAt: now + options.windowMs });
-    return;
-  }
-  existing.count += 1;
-  if (existing.count > options.limit) {
-    const retryAfter = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
-    throw new ApiError(429, "RATE_LIMITED", "Too many requests. Please slow down and try again shortly.", {
-      headers: { "Retry-After": String(retryAfter) },
-    });
+
+    callsSinceCleanup += 1;
+    if (callsSinceCleanup >= CLEANUP_EVERY) {
+      callsSinceCleanup = 0;
+      try {
+        await db.execute(sql`delete from rate_limits where reset_at <= ${now}`);
+      } catch {
+        // Cleanup is best-effort; the next window will try again.
+      }
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    // If the shared limiter store is unavailable, fail open rather than
+    // turning every request into a 500 while the database is unhealthy.
+    console.error("[rate-limit] shared store unavailable:", error);
   }
 }
 
-export function resetRateLimits(): void {
-  buckets().clear();
+/** Clears all counters (used by tests). */
+export async function resetRateLimits(): Promise<void> {
+  await getDb().execute(sql`delete from rate_limits`);
 }

@@ -71,9 +71,12 @@ monorepo.
 | `/boards/[boardId]` | Server Component shell | Full-screen canvas workspace (403/404 UIs) |
 | `/api/auth/[...all]` | Route handler | Better Auth endpoints (sign-up, sign-in, session, sign-out) |
 | `/api/workspaces`, `/api/workspaces/:id` | Route handlers | List/create/read/rename/delete workspaces |
+| `/api/workspaces/:id/members`, `/members/:userId` | Route handlers | List workspace members, add by email / remove (owner only for mutations) |
 | `/api/boards`, `/api/boards/:id` | Route handlers | List/create/read/rename/delete boards |
 | `/api/boards/:id/collab-token` | Route handler | Mints the short-lived collaboration token |
 | `/api/boards/:id/members`, `/members/:userId` | Route handlers | List/invite/change role/remove members |
+| `/api/boards/:id/snapshots`, `/:snapshotId` | Route handlers | List version history / decode a snapshot for preview |
+| `/api/boards/:id/snapshots/:snapshotId/restore` | Route handler | Prepares a restore (editor+): safety snapshot + snapshot elements |
 
 ### Server-side Code Organization
 
@@ -86,12 +89,19 @@ monorepo.
 - `src/lib/server/board-access.ts` – `requireBoardAccess(db, userId, boardId,
   minRole)` (404 vs 403, role hierarchy).
 - `src/features/*/server/service.ts` – domain logic for workspaces, boards and
-  members (raw SQL for list queries, Drizzle query builder / transactions for
-  writes). Route handlers stay thin.
-- `src/lib/server/rate-limit.ts` – fixed-window in-memory limiter applied to
-  token minting (60/min per user+board) and invites (30/min per user). Better
-  Auth applies its own limits to auth endpoints (custom rules: 20/min for
-  sign-in/sign-up per IP).
+  board members; `features/members/server/workspace-service.ts` handles
+  workspace membership, and `features/boards/server/snapshots.ts` handles
+  version-history listing, preview decoding and restore preparation (raw SQL
+  for list queries, Drizzle query builder / transactions for writes). Route
+  handlers stay thin.
+- `src/lib/server/rate-limit.ts` – fixed-window limiter backed by the shared
+  `rate_limits` Postgres table (single atomic upsert per request), applied to
+  token minting (60/min per user+board) and invites (30/min per user, shared
+  across board and workspace invites). Better Auth applies its own limits to
+  auth endpoints (custom rules: 20/min for sign-in/sign-up per IP).
+- `src/lib/board-cache.ts` – client-side IndexedDB cache of each opened
+  board's Yjs document, scoped per user+board; debounced writes, flush on
+  hide/unmount, cleared on sign-out or when access is revoked.
 - All API failures use the same envelope:
   ```json
   { "error": { "code": "FORBIDDEN", "message": "You do not have permission to access this board." } }
@@ -185,6 +195,23 @@ shared `LOCAL_ORIGIN`.
   selector and remove button for owners, copy board link. Non-owners see a
   read-only view. All mutations go through the members API and reload the
   list.
+- **Version history dialog** (Top bar → History): lists auto-saved snapshots
+  newest first with timestamp/version, previews a snapshot as a type
+  breakdown of its elements, and lets editors/owners restore it after an
+  inline confirmation. Restore fetches the snapshot elements from the API and
+  applies them with `replaceElements` in one local transaction (undoable,
+  synced live); viewers can browse and preview but not restore.
+- **Workspace members dialog** (workspace page → Members): lists workspace
+  members; the workspace owner can add existing users by email and remove
+  members. Workspace members can view the list but cannot change it.
+- **Offline cache:** opening a board merges the last cached Yjs state from
+  IndexedDB with a non-local origin; edits update the cache (debounced 400 ms,
+  flushed on page hide/unmount). Failed auth for revoked/missing boards clears
+  the cached copy; sign-out clears all cached boards.
+- **Resilience UI:** route-level `error.tsx` boundaries (root, app shell,
+  board workspace) show a retry + back-to-dashboard fallback with the error
+  digest; `global-error.tsx` covers root layout failures. `loading.tsx`
+  skeletons cover dashboard/workspace pages and the board workspace.
 
 ### Authentication
 
@@ -218,8 +245,10 @@ collaboration server never trusts the browser either (see
   store) and React Testing Library tests for the auth forms, tool palette and
   remote cursor overlay.
 - **Integration** (Vitest, real PostgreSQL): route handlers invoked with real
-  Better Auth sessions (20 tests), schema/migration/constraint tests (7
-  tests), collaboration server over real WebSockets (15 tests).
+  Better Auth sessions (27 tests covering workspaces, boards, sharing,
+  workspace membership and version history), shared rate limiter (1 test),
+  schema/migration/constraint tests (7 tests), collaboration server over real
+  WebSockets (15 tests).
 - **End-to-end** (Playwright, Chromium in GitHub Actions): registration →
   board creation → shapes/sticky/text/connector/editing → reload persistence →
   PNG/SVG export → rename; two-context collaboration (presence, cursors, live
@@ -235,7 +264,8 @@ collaboration server never trusts the browser either (see
 - Playwright's Chromium binary is not available on Android/Termux, so E2E
   tests are executed in CI; unit, integration and production builds run
   locally on the device.
-- Rate limiting is in-memory per web instance; use a shared store before
-  running multiple web instances.
+- Rate limiting uses the shared `rate_limits` Postgres table, so it holds
+  across multiple web instances (if the database is unavailable the limiter
+  fails open and logs the error).
 - One collaboration server instance is assumed for awareness fan-out; database
   writes are already safe across instances.

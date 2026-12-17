@@ -27,6 +27,7 @@ tables and are mapped in `apps/web/src/lib/server/auth.ts`.
 | `board_members` | `id` uuid PK, `board_id` → boards (cascade), `user_id` → users (cascade), `role` `board_role`, `created_at` | enum `('owner','editor','viewer')`; unique `(board_id, user_id)`; index `(user_id)` |
 | `board_documents` | `board_id` uuid PK → boards (cascade), `state` bytea, `version` integer default 0, `updated_at` | one current document per board (PK) |
 | `board_snapshots` | `id` uuid PK, `board_id` → boards (cascade), `state` bytea, `version` integer, `created_at` | index `(board_id, created_at)` |
+| `rate_limits` | `key` varchar(255) PK, `count` integer, `reset_at` timestamptz | index `(reset_at)`; shared fixed-window counters for token minting and invites |
 
 Valid role values are enforced by Postgres enums (`board_role`,
 `workspace_role`), not only by application code. IDs and foreign keys are
@@ -40,8 +41,9 @@ declared at the database level and exercised in
   workspace.
 - **Workspace members** (`workspace_members`, role `member`) can see the
   workspace and create boards in it. They **cannot open boards they are not
-  board members of**. The workspace owner can add members directly in SQL /
-  future workspace UI; there is no workspace-invite API in the MVP.
+  board members of**. The workspace owner adds and removes members by email
+  from the Members dialog (`/api/workspaces/:id/members`); removing someone
+  from the workspace does not remove explicit board memberships they hold.
 - **Board access** is explicit. The effective role is:
   1. `owner` if the caller owns the workspace containing the board;
   2. otherwise, the caller's `board_members.role` (`owner` | `editor` |
@@ -93,6 +95,12 @@ consequences explicitly.
   snapshot is older than `COLLAB_SNAPSHOT_INTERVAL_MS` (default 5 min).
 - Retention keeps the newest `COLLAB_SNAPSHOT_RETENTION` (default 20)
   snapshots per board; older rows are pruned inside the same store transaction.
+- Snapshots are listed, previewed and restored from the board's History
+  dialog (`GET /api/boards/:id/snapshots`, `GET …/:snapshotId`,
+  `POST …/:snapshotId/restore`). Restore requires editor or owner access,
+  saves the current persisted state as a safety snapshot first (pruned to the
+  same retention limit) and returns decoded elements for the client to apply
+  to the live document as one CRDT transaction.
 - See `docs/collaboration.md` §4 for the write protocol (advisory lock,
   merge-before-write, version increment, `boards.updated_at` touch).
 

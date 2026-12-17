@@ -77,6 +77,24 @@ export interface BoardMemberDto {
   implicit?: boolean;
 }
 
+export interface WorkspaceMemberDto {
+  userId: string;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  role: WorkspaceRole;
+  joinedAt: string;
+  /** True for access derived from workspace ownership rather than a workspace_members row. */
+  implicit?: boolean;
+}
+
+/** Metadata for a point-in-time board snapshot (version history entry). */
+export interface BoardSnapshotDto {
+  id: string;
+  version: number;
+  createdAt: string;
+}
+
 export interface CollabTokenResponse {
   token: string;
   /** Token lifetime in seconds. */

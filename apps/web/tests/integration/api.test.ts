@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import * as Y from "yjs";
 import { eq, and } from "drizzle-orm";
 import { verifyCollabToken } from "@forma/collaboration/auth";
+import { createElement, createShapeElement, createStickyElement } from "@forma/canvas-core";
 import { boardDocuments, boardSnapshots, boards, workspaceMembers, workspaces } from "@forma/db";
 import { getDb } from "@/lib/server/db";
 import {
@@ -30,6 +32,14 @@ import {
   DELETE as removeMemberRoute,
   PATCH as patchMemberRoute,
 } from "@/app/api/boards/[id]/members/[userId]/route";
+import {
+  GET as listWorkspaceMembersRoute,
+  POST as inviteWorkspaceMemberRoute,
+} from "@/app/api/workspaces/[id]/members/route";
+import { DELETE as removeWorkspaceMemberRoute } from "@/app/api/workspaces/[id]/members/[userId]/route";
+import { GET as listSnapshotsRoute } from "@/app/api/boards/[id]/snapshots/route";
+import { GET as getSnapshotRoute } from "@/app/api/boards/[id]/snapshots/[snapshotId]/route";
+import { POST as restoreSnapshotRoute } from "@/app/api/boards/[id]/snapshots/[snapshotId]/restore/route";
 import {
   call,
   expectErrorShape,
@@ -851,6 +861,407 @@ describe("board management and explicit sharing", () => {
       await call(listBoardsRoute, {
         path: "/api/boards?limit=500",
         cookie: alice.cookie,
+      }),
+      422,
+      "VALIDATION_ERROR",
+    );
+  });
+});
+
+describe("workspace membership management", () => {
+  let wsId: string;
+
+  beforeAll(async () => {
+    wsId = await createWorkspace(alice, "Members Test Workspace");
+  });
+
+  it("lists the owner and lets the owner add existing users by email", async () => {
+    const initial = await call(listWorkspaceMembersRoute, {
+      path: `/api/workspaces/${wsId}/members`,
+      cookie: alice.cookie,
+      params: { id: wsId },
+    });
+    expect(initial.status).toBe(200);
+    expect(initial.json.data).toHaveLength(1);
+    expect(initial.json.data[0]).toMatchObject({
+      userId: alice.id,
+      email: alice.email,
+      role: "owner",
+      implicit: true,
+    });
+
+    expectErrorShape(
+      await call(listWorkspaceMembersRoute, {
+        path: `/api/workspaces/${wsId}/members`,
+        cookie: bob.cookie,
+        params: { id: wsId },
+      }),
+      403,
+      "FORBIDDEN",
+    );
+
+    const added = await call(inviteWorkspaceMemberRoute, {
+      method: "POST",
+      path: `/api/workspaces/${wsId}/members`,
+      cookie: alice.cookie,
+      body: { email: bob.email },
+      params: { id: wsId },
+    });
+    expect(added.status).toBe(201);
+    expect(added.json.data).toMatchObject({
+      userId: bob.id,
+      email: bob.email,
+      role: "member",
+    });
+
+    expectErrorShape(
+      await call(inviteWorkspaceMemberRoute, {
+        method: "POST",
+        path: `/api/workspaces/${wsId}/members`,
+        cookie: alice.cookie,
+        body: { email: bob.email },
+        params: { id: wsId },
+      }),
+      409,
+      "CONFLICT",
+    );
+    expectErrorShape(
+      await call(inviteWorkspaceMemberRoute, {
+        method: "POST",
+        path: `/api/workspaces/${wsId}/members`,
+        cookie: alice.cookie,
+        body: { email: alice.email },
+        params: { id: wsId },
+      }),
+      409,
+      "CONFLICT",
+    );
+    expectErrorShape(
+      await call(inviteWorkspaceMemberRoute, {
+        method: "POST",
+        path: `/api/workspaces/${wsId}/members`,
+        cookie: alice.cookie,
+        body: { email: "nobody@example.com" },
+        params: { id: wsId },
+      }),
+      404,
+      "NOT_FOUND",
+    );
+    expectErrorShape(
+      await call(inviteWorkspaceMemberRoute, {
+        method: "POST",
+        path: `/api/workspaces/${wsId}/members`,
+        cookie: alice.cookie,
+        body: { email: "not-an-email" },
+        params: { id: wsId },
+      }),
+      422,
+      "VALIDATION_ERROR",
+    );
+  });
+
+  it("lets members see the workspace and create boards but not manage members", async () => {
+    const list = await call(listWorkspaceMembersRoute, {
+      path: `/api/workspaces/${wsId}/members`,
+      cookie: bob.cookie,
+      params: { id: wsId },
+    });
+    expect(list.status).toBe(200);
+    expect(list.json.data.map((member: { userId: string; role: string }) => [member.userId, member.role])).toEqual([
+      [alice.id, "owner"],
+      [bob.id, "member"],
+    ]);
+
+    const bobWorkspaces = await call(listWorkspaces, {
+      path: "/api/workspaces",
+      cookie: bob.cookie,
+    });
+    const workspace = bobWorkspaces.json.data.find((entry: { id: string }) => entry.id === wsId);
+    expect(workspace).toMatchObject({ id: wsId, role: "member", memberCount: 2 });
+
+    const aliceWorkspaces = await call(listWorkspaces, {
+      path: "/api/workspaces",
+      cookie: alice.cookie,
+    });
+    const aliceView = aliceWorkspaces.json.data.find((entry: { id: string }) => entry.id === wsId);
+    expect(aliceView).toMatchObject({ memberCount: 2 });
+
+    expectErrorShape(
+      await call(inviteWorkspaceMemberRoute, {
+        method: "POST",
+        path: `/api/workspaces/${wsId}/members`,
+        cookie: bob.cookie,
+        body: { email: carol.email },
+        params: { id: wsId },
+      }),
+      403,
+      "FORBIDDEN",
+    );
+    expectErrorShape(
+      await call(removeWorkspaceMemberRoute, {
+        method: "DELETE",
+        path: `/api/workspaces/${wsId}/members/${alice.id}`,
+        cookie: bob.cookie,
+        params: { id: wsId, userId: alice.id },
+      }),
+      403,
+      "FORBIDDEN",
+    );
+
+    const board = await call(createBoardRoute, {
+      method: "POST",
+      path: "/api/boards",
+      cookie: bob.cookie,
+      body: { workspaceId: wsId, title: "Bob's workspace board" },
+    });
+    expect(board.status).toBe(201);
+    expect(board.json.data).toMatchObject({ workspaceId: wsId, role: "owner" });
+  });
+
+  it("removes members and protects the workspace owner", async () => {
+    expectErrorShape(
+      await call(removeWorkspaceMemberRoute, {
+        method: "DELETE",
+        path: `/api/workspaces/${wsId}/members/${alice.id}`,
+        cookie: alice.cookie,
+        params: { id: wsId, userId: alice.id },
+      }),
+      409,
+      "CONFLICT",
+    );
+
+    const removed = await call(removeWorkspaceMemberRoute, {
+      method: "DELETE",
+      path: `/api/workspaces/${wsId}/members/${bob.id}`,
+      cookie: alice.cookie,
+      params: { id: wsId, userId: bob.id },
+    });
+    expect(removed.status).toBe(204);
+
+    expectErrorShape(
+      await call(removeWorkspaceMemberRoute, {
+        method: "DELETE",
+        path: `/api/workspaces/${wsId}/members/${bob.id}`,
+        cookie: alice.cookie,
+        params: { id: wsId, userId: bob.id },
+      }),
+      404,
+      "NOT_FOUND",
+    );
+    expectErrorShape(
+      await call(listWorkspaceMembersRoute, {
+        path: `/api/workspaces/${wsId}/members`,
+        cookie: bob.cookie,
+        params: { id: wsId },
+      }),
+      403,
+      "FORBIDDEN",
+    );
+    const bobWorkspaces = await call(listWorkspaces, {
+      path: "/api/workspaces",
+      cookie: bob.cookie,
+    });
+    expect(bobWorkspaces.json.data.find((entry: { id: string }) => entry.id === wsId)).toBeUndefined();
+  });
+});
+
+describe("board version history", () => {
+  let workspaceId: string;
+  let boardId: string;
+  let oldSnapshotId: string;
+  let newSnapshotId: string;
+  let currentState: Uint8Array;
+
+  beforeAll(async () => {
+    workspaceId = await createWorkspace(alice, "Version History Workspace");
+    boardId = await createBoard(alice, workspaceId, "Versioned board");
+
+    const oldDoc = new Y.Doc();
+    createElement(oldDoc, createShapeElement("rectangle", { id: "old-rect", x: 10, y: 20, z: "a0" }));
+    createElement(oldDoc, createStickyElement({ id: "old-note", z: "a1", x: 0, y: 0, text: "hello" }));
+    const oldState = Y.encodeStateAsUpdate(oldDoc);
+    oldDoc.destroy();
+
+    const newDoc = new Y.Doc();
+    createElement(newDoc, createShapeElement("ellipse", { id: "new-ellipse", x: 50, y: 60, z: "a0" }));
+    const newState = Y.encodeStateAsUpdate(newDoc);
+    newDoc.destroy();
+
+    const currentDoc = new Y.Doc();
+    createElement(currentDoc, createShapeElement("rectangle", { id: "current-rect", x: 1, y: 2, z: "a0" }));
+    currentState = Y.encodeStateAsUpdate(currentDoc);
+    currentDoc.destroy();
+
+    const db = getDb();
+    const oldInserted = await db
+      .insert(boardSnapshots)
+      .values({
+        boardId,
+        state: Buffer.from(oldState),
+        version: 5,
+        createdAt: new Date("2026-01-01T10:00:00.000Z"),
+      })
+      .returning({ id: boardSnapshots.id });
+    oldSnapshotId = oldInserted[0]!.id;
+    const newInserted = await db
+      .insert(boardSnapshots)
+      .values({
+        boardId,
+        state: Buffer.from(newState),
+        version: 9,
+        createdAt: new Date("2026-01-02T10:00:00.000Z"),
+      })
+      .returning({ id: boardSnapshots.id });
+    newSnapshotId = newInserted[0]!.id;
+    await db
+      .update(boardDocuments)
+      .set({ state: Buffer.from(currentState), version: 7 })
+      .where(eq(boardDocuments.boardId, boardId));
+  });
+
+  it("lists snapshots newest first for members and rejects outsiders", async () => {
+    const invited = await invite(alice, boardId, bob.email, "viewer");
+    expect(invited.status).toBe(201);
+
+    const list = await call(listSnapshotsRoute, {
+      path: `/api/boards/${boardId}/snapshots`,
+      cookie: bob.cookie,
+      params: { id: boardId },
+    });
+    expect(list.status).toBe(200);
+    expect(list.json.data).toEqual([
+      { id: newSnapshotId, version: 9, createdAt: "2026-01-02T10:00:00.000Z" },
+      { id: oldSnapshotId, version: 5, createdAt: "2026-01-01T10:00:00.000Z" },
+    ]);
+
+    expectErrorShape(
+      await call(listSnapshotsRoute, {
+        path: `/api/boards/${boardId}/snapshots`,
+        cookie: dave.cookie,
+        params: { id: boardId },
+      }),
+      403,
+      "FORBIDDEN",
+    );
+    expectErrorShape(
+      await call(listSnapshotsRoute, {
+        path: `/api/boards/${boardId}/snapshots`,
+        params: { id: boardId },
+      }),
+      401,
+      "UNAUTHORIZED",
+    );
+  });
+
+  it("returns snapshot contents for preview", async () => {
+    const detail = await call(getSnapshotRoute, {
+      path: `/api/boards/${boardId}/snapshots/${oldSnapshotId}`,
+      cookie: bob.cookie,
+      params: { id: boardId, snapshotId: oldSnapshotId },
+    });
+    expect(detail.status).toBe(200);
+    expect(detail.json.data.snapshot).toEqual({
+      id: oldSnapshotId,
+      version: 5,
+      createdAt: "2026-01-01T10:00:00.000Z",
+    });
+    expect(detail.json.data.elements.map((element: { id: string }) => element.id)).toEqual([
+      "old-rect",
+      "old-note",
+    ]);
+    expect(detail.json.data.elements[0]).toMatchObject({ type: "rectangle", x: 10, y: 20 });
+
+    const missing = "00000000-0000-4000-8000-000000000001";
+    expectErrorShape(
+      await call(getSnapshotRoute, {
+        path: `/api/boards/${boardId}/snapshots/${missing}`,
+        cookie: bob.cookie,
+        params: { id: boardId, snapshotId: missing },
+      }),
+      404,
+      "NOT_FOUND",
+    );
+    const otherBoard = await createBoard(alice, workspaceId, "Other board");
+    expectErrorShape(
+      await call(getSnapshotRoute, {
+        path: `/api/boards/${otherBoard}/snapshots/${oldSnapshotId}`,
+        cookie: alice.cookie,
+        params: { id: otherBoard, snapshotId: oldSnapshotId },
+      }),
+      404,
+      "NOT_FOUND",
+    );
+  });
+
+  it("restores snapshots for editors and owners and saves the current state first", async () => {
+    expectErrorShape(
+      await call(restoreSnapshotRoute, {
+        method: "POST",
+        path: `/api/boards/${boardId}/snapshots/${oldSnapshotId}/restore`,
+        cookie: bob.cookie,
+        params: { id: boardId, snapshotId: oldSnapshotId },
+      }),
+      403,
+      "FORBIDDEN",
+    );
+    expectErrorShape(
+      await call(restoreSnapshotRoute, {
+        method: "POST",
+        path: `/api/boards/${boardId}/snapshots/${oldSnapshotId}/restore`,
+        cookie: dave.cookie,
+        params: { id: boardId, snapshotId: oldSnapshotId },
+      }),
+      403,
+      "FORBIDDEN",
+    );
+
+    const restored = await call(restoreSnapshotRoute, {
+      method: "POST",
+      path: `/api/boards/${boardId}/snapshots/${oldSnapshotId}/restore`,
+      cookie: alice.cookie,
+      params: { id: boardId, snapshotId: oldSnapshotId },
+    });
+    expect(restored.status).toBe(200);
+    expect(restored.json.data.snapshot).toMatchObject({ id: oldSnapshotId, version: 5 });
+    expect(restored.json.data.elements.map((element: { id: string }) => element.id)).toEqual([
+      "old-rect",
+      "old-note",
+    ]);
+
+    const db = getDb();
+    const rows = await db
+      .select()
+      .from(boardSnapshots)
+      .where(eq(boardSnapshots.boardId, boardId));
+    const safety = rows.find(
+      (row) => row.version === 7 && Buffer.compare(Buffer.from(row.state), Buffer.from(currentState)) === 0,
+    );
+    expect(safety).toBeDefined();
+    expect(rows).toHaveLength(3);
+  });
+
+  it("reports unreadable snapshot data as a validation error", async () => {
+    const db = getDb();
+    const inserted = await db
+      .insert(boardSnapshots)
+      .values({ boardId, state: Buffer.from([1, 2, 3]), version: 11 })
+      .returning({ id: boardSnapshots.id });
+    const corruptId = inserted[0]!.id;
+    expectErrorShape(
+      await call(getSnapshotRoute, {
+        path: `/api/boards/${boardId}/snapshots/${corruptId}`,
+        cookie: alice.cookie,
+        params: { id: boardId, snapshotId: corruptId },
+      }),
+      422,
+      "VALIDATION_ERROR",
+    );
+    expectErrorShape(
+      await call(restoreSnapshotRoute, {
+        method: "POST",
+        path: `/api/boards/${boardId}/snapshots/${corruptId}/restore`,
+        cookie: alice.cookie,
+        params: { id: boardId, snapshotId: corruptId },
       }),
       422,
       "VALIDATION_ERROR",

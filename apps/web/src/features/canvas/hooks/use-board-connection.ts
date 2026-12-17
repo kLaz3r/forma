@@ -10,6 +10,7 @@ import {
 } from "@forma/collaboration";
 import type { BoardRole, CollabTokenResponse, UserDto } from "@forma/shared";
 import { apiFetch } from "@/lib/api-client";
+import { attachBoardCache, boardCacheKey } from "@/lib/board-cache";
 import type { BoardRuntime } from "../runtime";
 import { useCanvasStore } from "../store";
 
@@ -79,6 +80,17 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
     const selfUser = createPresenceUser({ id: user.id, name: user.name, avatarUrl: user.avatarUrl });
     useCanvasStore.getState().setSelfUser(selfUser);
 
+    // Offline cache: restores the last known document immediately and keeps a
+    // local copy of every change, so offline edits survive reloads and merge
+    // back through Yjs when the connection returns.
+    const cache = attachBoardCache({
+      key: boardCacheKey(user.id, boardId),
+      doc,
+      onError: (error) => {
+        console.warn("[board-cache] local persistence unavailable", error);
+      },
+    });
+
     let active = true;
 
     const connection = createBoardConnection({
@@ -124,6 +136,8 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
         const s = useCanvasStore.getState();
         s.setSynced(false);
         if (reason === "forbidden" || reason === "board-mismatch" || reason === "unknown-board") {
+          // Access was revoked or the board is gone: do not keep a local copy.
+          void cache.clear();
           s.setAccessRevoked(
             reason === "forbidden"
               ? "You no longer have access to this board. Ask a board owner to invite you again."
@@ -181,8 +195,20 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
       }
     });
 
+    const flushCache = () => {
+      void cache.flush();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flushCache();
+    };
+    window.addEventListener("pagehide", flushCache);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
       active = false;
+      window.removeEventListener("pagehide", flushCache);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      void cache.destroy();
       unsubscribeSelection();
       doc.off("update", onDocUpdate);
       history.undoManager.off("stack-item-added", onStack);

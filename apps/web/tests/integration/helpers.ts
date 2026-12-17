@@ -12,7 +12,7 @@ export async function resetDatabase(): Promise<void> {
   await db.execute(
     sql`truncate table users, workspaces, workspace_members, boards, board_members, board_documents, board_snapshots restart identity cascade`,
   );
-  resetRateLimits();
+  await resetRateLimits();
 }
 
 export interface TestUser {

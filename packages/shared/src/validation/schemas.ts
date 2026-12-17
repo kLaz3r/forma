@@ -71,6 +71,10 @@ export const updateMemberRoleSchema = z.object({
   role: z.enum(BOARD_ROLES, "Invalid role."),
 });
 
+export const inviteWorkspaceMemberSchema = z.object({
+  email: emailSchema,
+});
+
 export const paginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce
@@ -93,6 +97,7 @@ export type CreateBoardInput = z.infer<typeof createBoardSchema>;
 export type UpdateBoardInput = z.infer<typeof updateBoardSchema>;
 export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
 export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;
+export type InviteWorkspaceMemberInput = z.infer<typeof inviteWorkspaceMemberSchema>;
 export type ListBoardsQuery = z.infer<typeof listBoardsQuerySchema>;
 
 /** Flattens Zod issues into a compact, client-safe structure. */

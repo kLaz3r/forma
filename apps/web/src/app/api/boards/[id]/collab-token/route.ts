@@ -25,7 +25,7 @@ export function POST(request: Request, context: RouteContext) {
     const boardId = requireUuidParam(id, "Board");
     const db = getDb();
     const access = await requireBoardAccess(db, user.id, boardId, "viewer");
-    enforceRateLimit(`collab-token:${user.id}:${boardId}`, { limit: 60, windowMs: 60_000 });
+    await enforceRateLimit(`collab-token:${user.id}:${boardId}`, { limit: 60, windowMs: 60_000 });
 
     const token = await signCollabToken(
       {

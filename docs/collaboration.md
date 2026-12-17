@@ -208,14 +208,27 @@ Other details:
   advisory lock + merge-before-write makes full-state writes safe even if two
   instances write concurrently, but Yjs presence/awareness is not shared
   between instances (that would require Hocuspocus Redis extensions).
-- Snapshots are not yet exposed in the UI or used for automated restore; the
-  schema, policy and pruning are implemented and tested.
+- **Version history / restore:** the web API lists snapshot metadata and
+  decodes a snapshot for preview (`GET /api/boards/:id/snapshots[/:snapshotId]`).
+  Restoring (`POST …/:snapshotId/restore`, editors/owners) saves the current
+  persisted document as a safety snapshot and returns the snapshot's validated
+  elements; the client applies them with `replaceElements` in a single
+  `LOCAL_ORIGIN` transaction. That makes restore an ordinary CRDT edit: it
+  syncs to all collaborators, persists through the normal path and can be
+  undone with Ctrl/Cmd+Z. Because only element content is replaced (not raw
+  Yjs state), elements created after the snapshot are deleted and ones removed
+  since are recreated.
 
 ## 5. Client connection lifecycle
 
 `packages/collaboration/src/provider/provider.ts` wraps HocuspocusProvider:
 
 - `getToken` is always a function → fresh token per connect.
+- The board workspace keeps a per-user offline copy in IndexedDB
+  (`apps/web/src/lib/board-cache.ts`): cached state is merged into the live
+  document on mount with a non-local origin (no undo step), updates are
+  debounced and flushed on page hide/unmount, and the cached copy is deleted
+  when the server reports revoked access / a missing board or on sign-out.
 - Status callbacks (`connecting` / `connected` / `disconnected`), sync state,
   authenticated scope (`read-write` / `readonly`), unsynced-change counts,
   persisted acknowledgements and presence entries are forwarded to the canvas

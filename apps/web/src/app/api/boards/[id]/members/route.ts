@@ -36,7 +36,7 @@ export function POST(request: Request, context: RouteContext) {
     const user = await requireUser(request);
     const { id } = await context.params;
     const boardId = requireUuidParam(id, "Board");
-    enforceRateLimit(`invite:${user.id}`, { limit: 30, windowMs: 60_000 });
+    await enforceRateLimit(`invite:${user.id}`, { limit: 30, windowMs: 60_000 });
     const input = await parseJsonBody(request, inviteMemberSchema);
     const member = await inviteBoardMember(getDb(), user.id, boardId, input);
     return jsonOk({ data: member }, 201);

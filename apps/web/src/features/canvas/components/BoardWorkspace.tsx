@@ -82,7 +82,8 @@ function BoardSurface({ board, user }: { board: BoardDto; user: UserDto }) {
             >
               {status === "disconnected" ? (
                 <>
-                  <WifiOff className="size-4 text-warning" /> Connection lost — reconnecting…
+                  <WifiOff className="size-4 text-warning" /> Offline — changes are kept on this
+                  device. Reconnecting…
                 </>
               ) : (
                 <>

@@ -9,6 +9,7 @@ import {
   materializeElements,
   moveElements,
   preparePaste,
+  replaceElements,
   setElementStyle,
   zKeysForAppend,
   type CanvasElement,
@@ -90,6 +91,26 @@ export function nudgeSelection(runtime: BoardRuntime, dx: number, dy: number): v
   if (moves.length === 0) return;
   moveElements(runtime.doc, moves);
   runtime.notifyLocalEdit();
+}
+
+/**
+ * Replaces the canvas contents with a version-history snapshot as one local
+ * transaction. Collaborators receive the change through normal sync and the
+ * restore itself can be undone like any other edit.
+ */
+export function restoreElementsFromSnapshot(
+  runtime: BoardRuntime,
+  elements: CanvasElement[],
+): CanvasElement[] {
+  const state = useCanvasStore.getState();
+  if (!state.canEdit) return [];
+  runtime.history.stopCapturing();
+  const restored = replaceElements(runtime.doc, elements);
+  runtime.history.stopCapturing();
+  state.clearSelection();
+  state.setEditingId(null);
+  runtime.notifyLocalEdit();
+  return restored;
 }
 
 export function applyStyleToSelection(runtime: BoardRuntime, patch: Partial<ElementStyle>): void {

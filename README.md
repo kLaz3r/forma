@@ -31,18 +31,26 @@ Built as a focused full-stack project: **Next.js 16 + React 19 + TypeScript
   connected, read-only connections blocked from sending document updates,
   Zod validation on every API input, consistent error envelopes, rate limits,
   no secrets in the repo.
-- **Reliable persistence**: debounced full-state Yjs persistence with a
-  transaction-scoped advisory lock, **merge-before-write** (no lost updates
-  across writers), version counter, snapshots with retention, retry of failed
-  stores, save acks.
+- **Reliable persistence and version history**: debounced full-state Yjs
+  persistence with a transaction-scoped advisory lock, **merge-before-write**
+  (no lost updates across writers), version counter, snapshots with retention,
+  retry of failed stores, save acks. Snapshots are browsable and restorable
+  from the board's **History** dialog (with a safety snapshot saved first);
+  restores apply as one undoable CRDT transaction so every collaborator
+  converges.
+- **Offline resilience**: the latest board document is cached in IndexedDB
+  per user (debounced writes, flushed on tab hide/unload), so reloading
+  offline shows the last known board and offline edits sync back on reconnect.
+  The cache is cleared on sign-out and when access is revoked.
 - **Export**: PNG rendered offscreen from the same Konva components (content
   bounds + padding, no UI, works for empty boards) and vector SVG covering all
   element types.
 - **Polished UI**: landing page, auth screens with graceful error states,
   dashboard with workspace navigation, board grid, pagination, create/rename/
-  delete dialogs, empty states, share dialog, tool palette, contextual style
-  toolbar, zoom controls, read-only experience, responsive layout down to
-  tablet widths.
+  delete dialogs, empty states, workspace member management dialog, share
+  dialog, version history dialog, tool palette, contextual style toolbar, zoom
+  controls, read-only experience, route-level error boundaries and loading
+  skeletons, responsive layout down to tablet widths.
 
 ## Repository layout
 
@@ -171,10 +179,10 @@ to a separate database or branch.
 | Suite | Tool | What it covers |
 | --- | --- | --- |
 | `packages/shared` (11) | Vitest | Role helpers, limits, validation schemas |
-| `packages/canvas-core` (54) | Vitest | Coordinate transforms, cursor-centred zoom, schemas, factories, connectors, z-order, clipboard, undo/redo across replicas (incl. superseded undo steps), SVG export, 500-element scenarios |
+| `packages/canvas-core` (56) | Vitest | Coordinate transforms, cursor-centred zoom, schemas, factories, connectors, z-order, clipboard, undo/redo across replicas (incl. superseded undo steps), snapshot restore replacement, SVG export, 500-element scenarios |
 | `packages/collaboration` (12) | Vitest | Token sign/verify (tamper, expiry, wrong secret), stateless messages, awareness guards |
-| `apps/web` unit (27) | Vitest + React Testing Library | Auth forms validation/errors/redirects, tool palette permissions, remote cursors, Konva geometry conversion, freehand simplification, UI store, utils |
-| `apps/web` integration (27) | Vitest + real PostgreSQL | Auth requirements, workspace/board/member CRUD and permissions, implicit workspace-owner access, token minting, cascades, pagination; schema/migration/constraint tests |
+| `apps/web` unit (34) | Vitest + React Testing Library | Auth forms validation/errors/redirects, tool palette permissions, remote cursors, Konva geometry conversion, freehand simplification, UI store, utils, offline board cache (restore/debounce/clear/failure handling), route error fallback |
+| `apps/web` integration (35) | Vitest + real PostgreSQL | Auth requirements, workspace/board/member CRUD and permissions, workspace membership API, version history list/preview/restore, shared Postgres rate limiter, implicit workspace-owner access, token minting, cascades, pagination; schema/migration/constraint tests |
 | `apps/collaboration` integration (15) | Vitest + real Hocuspocus + real WebSockets + PostgreSQL | Auth matrix, multi-client sync & concurrent field merges, viewer write rejection, awareness ephemerality, persistence acks/reload, snapshot policy/pruning, merge-before-write, deleted-board handling, role demotion/removal revalidation, offline-edit reconnect |
 | `apps/web/e2e` (4 specs) | Playwright (Chromium) | Register→workspace→board→objects→reload persistence→PNG/SVG export→rename; two-context live collaboration (presence, cursors, create/move); access control (denied → viewer → editor → removed); disconnect/reconnect convergence |
 
@@ -289,9 +297,11 @@ Key engineering points worth knowing:
   hierarchy) and re-enforced by the collaboration server.
 - Request bodies and query params are validated with Zod; errors never expose
   stack traces or internal messages.
-- Rate limits: in-memory limiter on token minting (60/min per user+board) and
-  invites (30/min per user); Better Auth rules on auth routes. For multiple
-  web instances, move these counters to a shared store.
+- Rate limits: shared fixed-window limiter backed by the `rate_limits`
+  Postgres table (atomic upsert), applied to token minting (60/min per
+  user+board) and invites (30/min per user across board and workspace
+  invites); Better Auth rules on auth routes. Holds across multiple web
+  instances; expired rows are cleaned up opportunistically.
 - Secrets live only in environment variables; `.env.example` has placeholders.
 - WebSocket payloads are capped (`COLLAB_MAX_PAYLOAD_BYTES`, default 1.5 MB).
 
@@ -305,12 +315,13 @@ Key engineering points worth knowing:
 - **Text** is a per-element string (not `Y.Text`): concurrent typing in the
   same element is last-write-wins; collaborative rich text is future work.
 - **Invites** require an existing account (no pending email invitations or
-  email delivery); workspace membership management has no UI yet.
-- **Snapshots** are stored and pruned but not yet browsable/restorable in the
-  UI; no version history.
-- **Rate limits** are per-instance and in-memory.
+  email delivery). Workspace members can be managed from the workspace page
+  (Members dialog), but there are no per-member workspace roles beyond
+  owner/member.
+- **Snapshots** are automatic and unlabelled (no manual "save version" or
+  naming), and offline single-device edits are cached per browser profile
+  (no cross-device offline state).
 - **Browser FPS** for very large boards was not profiled on-device (no
   Chromium on Termux); core-engine numbers are in `docs/performance.md`.
 - Post-MVP ideas from the brief (templates, snap-to-grid, alignment guides,
-  comments, images, offline editing, advanced export) were intentionally not
-  started.
+  comments, images, advanced export) were intentionally not started.
