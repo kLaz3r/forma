@@ -1,0 +1,34 @@
+# Collaboration server image (Railway / Render / Fly.io / any container host).
+# Build from the repository root:  docker build -f Dockerfile.collaboration -t forma-collaboration .
+FROM node:22-slim
+
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1
+
+# Corepack activates the pnpm version pinned in package.json (packageManager).
+RUN corepack enable
+
+WORKDIR /app
+
+# Install dependencies first for better layer caching. The pnpm workspace
+# lockfile covers every workspace package, so all manifests are copied.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/
+COPY packages/canvas-core/package.json packages/canvas-core/
+COPY packages/collaboration/package.json packages/collaboration/
+COPY packages/db/package.json packages/db/
+COPY apps/collaboration/package.json apps/collaboration/
+COPY apps/web/package.json apps/web/
+RUN pnpm install --frozen-lockfile --filter @forma/collaboration-server... --filter @forma/web
+
+# Copy the sources the collaboration server needs.
+COPY packages packages
+COPY apps/collaboration apps/collaboration
+
+# Required at runtime:
+#   DATABASE_URL        PostgreSQL connection string
+#   COLLAB_JWT_SECRET   shared HS256 secret (same value as the web app)
+#   COLLAB_PORT         port to listen on (default 1234)
+EXPOSE 1234
+
+CMD ["pnpm", "--filter", "@forma/collaboration-server", "start"]

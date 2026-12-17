@@ -1,0 +1,282 @@
+@import "tailwindcss";
+
+/* --------------------------------------------------------------------------
+ * Forma design tokens
+ * Colours, typography, spacing, radii, elevation and z-index layers live
+ * here; components consume them through Tailwind utilities or CSS variables
+ * instead of hardcoding values.
+ * ------------------------------------------------------------------------ */
+:root {
+  /* Surfaces & ink */
+  --background: #f6f6f4;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --surface-muted: #f4f4f5;
+  --surface-subtle: #fafaf9;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #27272a;
+
+  /* Accent */
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
+  --primary-foreground: #ffffff;
+  --primary-soft: #eef2ff;
+  --primary-soft-foreground: #4338ca;
+  --ring: #6366f1;
+
+  /* Feedback */
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --subtle-foreground: #a1a1aa;
+  --destructive: #dc2626;
+  --destructive-soft: #fef2f2;
+  --destructive-foreground: #ffffff;
+  --success: #16a34a;
+  --success-soft: #f0fdf4;
+  --warning: #d97706;
+  --warning-soft: #fffbeb;
+
+  /* Lines */
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --input: #e4e4e7;
+
+  /* Canvas */
+  --canvas: #f3f4f6;
+  --canvas-dot: #d4d4d8;
+
+  /* Radii */
+  --radius: 0.625rem;
+  --radius-xs: 0.25rem;
+
+  /* Elevation */
+  --elevation-xs: 0 1px 2px 0 rgb(24 24 27 / 0.05);
+  --elevation-sm: 0 1px 3px 0 rgb(24 24 27 / 0.08), 0 1px 2px -1px rgb(24 24 27 / 0.06);
+  --elevation-md: 0 6px 16px -4px rgb(24 24 27 / 0.1), 0 2px 6px -2px rgb(24 24 27 / 0.06);
+  --elevation-lg: 0 18px 40px -12px rgb(24 24 27 / 0.22), 0 6px 14px -8px rgb(24 24 27 / 0.1);
+
+  /* Layering */
+  --z-canvas: 0;
+  --z-overlay: 10;
+  --z-toolbar: 20;
+  --z-panel: 30;
+  --z-dropdown: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-foreground: var(--primary-soft-foreground);
+  --color-ring: var(--ring);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-canvas: var(--canvas);
+  --color-canvas-dot: var(--canvas-dot);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
+
+  --radius-xs: var(--radius-xs);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 10px);
+
+  --shadow-xs: var(--elevation-xs);
+  --shadow-sm: var(--elevation-sm);
+  --shadow-md: var(--elevation-md);
+  --shadow-lg: var(--elevation-lg);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: rgb(99 102 241 / 0.22);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@layer utilities {
+  .z-canvas {
+    z-index: var(--z-canvas);
+  }
+  .z-overlay {
+    z-index: var(--z-overlay);
+  }
+  .z-toolbar {
+    z-index: var(--z-toolbar);
+  }
+  .z-panel {
+    z-index: var(--z-panel);
+  }
+  .z-dropdown {
+    z-index: var(--z-dropdown);
+  }
+  .z-dialog {
+    z-index: var(--z-dialog);
+  }
+  .z-toast {
+    z-index: var(--z-toast);
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+/* Motion ------------------------------------------------------------------ */
+@keyframes forma-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes forma-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes forma-pop-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes forma-pop-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.97);
+  }
+}
+
+@keyframes forma-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes forma-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.forma-overlay[data-state="open"] {
+  animation: forma-fade-in 150ms ease-out;
+}
+.forma-overlay[data-state="closed"] {
+  animation: forma-fade-out 120ms ease-in;
+}
+.forma-dialog[data-state="open"] {
+  animation: forma-pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.forma-dialog[data-state="closed"] {
+  animation: forma-pop-out 130ms ease-in;
+}
+.forma-menu[data-state="open"] {
+  animation: forma-menu-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.forma-rise {
+  animation: forma-slide-up 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Decorative grid used on marketing/auth panels */
+.forma-dot-grid {
+  background-image: radial-gradient(circle, rgb(24 24 27 / 0.14) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@layer utilities {
+  .z-tooltip {
+    z-index: calc(var(--z-dropdown) + 5);
+  }
+}

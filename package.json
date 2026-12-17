@@ -1,0 +1,35 @@
+{
+  "name": "forma",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Forma \u2014 a collaborative infinite canvas for visual thinking.",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @forma/web --filter @forma/collaboration-server dev",
+    "dev:web": "pnpm --filter @forma/web dev",
+    "dev:collab": "pnpm --filter @forma/collaboration-server dev",
+    "build": "pnpm --filter @forma/web build && pnpm --filter @forma/collaboration-server build",
+    "start": "pnpm --parallel --filter @forma/web --filter @forma/collaboration-server start",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "test": "pnpm -r test",
+    "test:unit": "pnpm --filter @forma/shared test && pnpm --filter @forma/canvas-core test && pnpm --filter @forma/collaboration test && pnpm --filter @forma/web test:unit",
+    "test:integration": "pnpm --filter @forma/web test:integration && pnpm --filter @forma/collaboration-server test:integration",
+    "test:e2e": "pnpm --filter @forma/web test:e2e",
+    "db:generate": "pnpm --filter @forma/db db:generate",
+    "db:migrate": "pnpm --filter @forma/db db:migrate",
+    "db:reset": "pnpm --filter @forma/db db:reset"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}
