@@ -4,10 +4,14 @@ import * as React from "react";
 import { materializeElements } from "@forma/canvas-core";
 import {
   copySelectedElements,
+  cutSelectedElements,
   deleteSelectedElements,
   duplicateSelection,
+  groupSelection,
   nudgeSelection,
   pasteClipboard,
+  setSelectionLocked,
+  ungroupSelection,
 } from "../actions";
 import { useBoardRuntime } from "../runtime";
 import { useCanvasStore, type Tool } from "../store";
@@ -28,6 +32,8 @@ const TOOL_KEYS: Record<string, Tool> = {
   t: "text",
   c: "connector",
   p: "pen",
+  f: "frame",
+  m: "comment",
 };
 
 /**
@@ -67,13 +73,29 @@ export function useKeyboardShortcuts(): void {
         runtime.notifyLocalEdit();
         return;
       }
+      if (mod && key === "f") {
+        event.preventDefault();
+        state.setSearchOpen(true);
+        return;
+      }
       if (mod && key === "a") {
         event.preventDefault();
-        state.setSelection(materializeElements(runtime.doc).map((element) => element.id));
+        state.setSelection(
+          materializeElements(runtime.doc)
+            .filter((element) => !element.locked && !element.hidden)
+            .map((element) => element.id),
+        );
         return;
       }
       if (mod && key === "c") {
         if (state.selection.size > 0) copySelectedElements(runtime);
+        return;
+      }
+      if (mod && key === "x") {
+        if (state.canEdit && state.selection.size > 0) {
+          event.preventDefault();
+          cutSelectedElements(runtime);
+        }
         return;
       }
       if (mod && key === "v") {
@@ -90,6 +112,25 @@ export function useKeyboardShortcuts(): void {
         }
         return;
       }
+      if (mod && key === "g") {
+        if (state.canEdit) {
+          event.preventDefault();
+          if (event.shiftKey) ungroupSelection(runtime);
+          else groupSelection(runtime);
+        }
+        return;
+      }
+      if (mod && event.shiftKey && key === "l") {
+        if (state.canEdit && state.selection.size > 0) {
+          event.preventDefault();
+          const elements = materializeElements(runtime.doc).filter((element) =>
+            state.selection.has(element.id),
+          );
+          const allLocked = elements.length > 0 && elements.every((element) => element.locked);
+          setSelectionLocked(runtime, !allLocked);
+        }
+        return;
+      }
       if (mod || event.altKey) return;
 
       if (key === "delete" || key === "backspace") {
@@ -99,8 +140,14 @@ export function useKeyboardShortcuts(): void {
         }
         return;
       }
+      if (key === "enter" && state.croppingId) {
+        event.preventDefault();
+        state.setCroppingId(null);
+        return;
+      }
       if (key === "escape") {
-        if (state.tool !== "select") state.setTool("select");
+        if (state.croppingId) state.setCroppingId(null);
+        else if (state.tool !== "select") state.setTool("select");
         else if (state.selection.size > 0) state.clearSelection();
         return;
       }
@@ -117,7 +164,7 @@ export function useKeyboardShortcuts(): void {
       }
       const tool = TOOL_KEYS[key];
       if (tool) {
-        if (!state.canEdit && tool !== "select" && tool !== "hand") return;
+        if (!state.canEdit && tool !== "select" && tool !== "hand" && tool !== "comment") return;
         state.setTool(tool);
       }
     };

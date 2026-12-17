@@ -1,6 +1,6 @@
 "use client";
 
-import { Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
+import { Magnet, Maximize2, Minus, PencilRuler, Plus, RotateCcw } from "lucide-react";
 import {
   fitBounds,
   getElementsBounds,
@@ -20,6 +20,10 @@ export function ZoomControls() {
   const viewport = useCanvasStore((state) => state.viewport);
   const stageSize = useCanvasStore((state) => state.stageSize);
   const setViewport = useCanvasStore((state) => state.setViewport);
+  const snapToGrid = useCanvasStore((state) => state.snapToGrid);
+  const setSnapToGrid = useCanvasStore((state) => state.setSnapToGrid);
+  const sketchRendering = useCanvasStore((state) => state.sketchRendering);
+  const setSketchRendering = useCanvasStore((state) => state.setSketchRendering);
 
   const center = { x: stageSize.width / 2, y: stageSize.height / 2 };
 
@@ -102,6 +106,37 @@ export function ZoomControls() {
           className="text-muted-foreground"
         >
           <RotateCcw />
+        </Button>
+      </SimpleTooltip>
+      <div className="mx-0.5 h-5 w-px bg-border" aria-hidden="true" />
+      <SimpleTooltip label={snapToGrid ? "Snap to grid: on" : "Snap to grid: off"}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Toggle snap to grid"
+          aria-pressed={snapToGrid}
+          data-testid="toggle-snap"
+          onClick={() => setSnapToGrid(!snapToGrid)}
+          className={snapToGrid ? "bg-primary-soft text-primary-soft-foreground" : "text-muted-foreground"}
+        >
+          <Magnet />
+        </Button>
+      </SimpleTooltip>
+      <SimpleTooltip label={sketchRendering ? "Sketch rendering: on" : "Sketch rendering: off"}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Toggle sketch rendering"
+          aria-pressed={sketchRendering}
+          data-testid="toggle-sketch"
+          onClick={() => setSketchRendering(!sketchRendering)}
+          className={
+            sketchRendering
+              ? "bg-primary-soft text-primary-soft-foreground"
+              : "text-muted-foreground"
+          }
+        >
+          <PencilRuler />
         </Button>
       </SimpleTooltip>
     </div>

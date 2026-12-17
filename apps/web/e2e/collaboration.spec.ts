@@ -61,6 +61,8 @@ test("collaboration: two sessions see presence, cursors and each other's edits l
     await waitForPersistedElements(boardId, (elements) =>
       elements.some((element) => element.type === "rectangle"),
     );
+    await expect(pageA.getByTestId("tool-rectangle")).toHaveAttribute("aria-pressed", "true");
+    await pageA.getByTestId("tool-select").click();
     await expectSelectable(pageB, 410, 275);
 
     // B moves the rectangle; A receives the move live.

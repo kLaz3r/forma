@@ -3,10 +3,12 @@
 import * as React from "react";
 import type * as Y from "yjs";
 import {
+  getElementBounds,
   getElementsMap,
   isYMap,
   materializeElements,
   readElementFromYMap,
+  SpatialIndex,
   type CanvasElement,
   type ElementLookup,
 } from "@forma/canvas-core";
@@ -24,8 +26,8 @@ export function useElement(id: string, ymap: Y.Map<unknown>): CanvasElement | nu
         elementVersions.set(ymap, (elementVersions.get(ymap) ?? 0) + 1);
         onStoreChange();
       };
-      ymap.observe(handler);
-      return () => ymap.unobserve(handler);
+      ymap.observeDeep(handler);
+      return () => ymap.unobserveDeep(handler);
     },
     [ymap],
   );
@@ -70,17 +72,32 @@ export interface ElementsIndex {
   ids: string[];
   revision: number;
   lookup: ElementLookup;
+  spatialIndex: SpatialIndex;
+}
+
+export interface DocSpatialIndex {
+  index: SpatialIndex;
+  lookup: ElementLookup;
 }
 
 /**
- * Maintains the ordered element id list and an id -> element lookup cache.
- * Deep changes update only the affected cache entries, so drag commits stay
- * cheap even with hundreds of elements (connectors use the lookup to resolve
- * their attached endpoints).
+ * Maintains the ordered element id list, id -> element lookup cache and an
+ * incrementally updated R-tree spatial index. Deep changes update only the
+ * affected cache entries and index bounds; the spatial ref is published
+ * synchronously before React re-renders so culling and selection see fresh
+ * bounds. Passing an external ref lets the parent canvas share this index.
  */
-export function useElementsIndex(doc: Y.Doc): ElementsIndex {
+export function useElementsIndex(
+  doc: Y.Doc,
+  spatialRef?: React.RefObject<DocSpatialIndex>,
+): ElementsIndex {
   const elementsMap = getElementsMap(doc);
   const cacheRef = React.useRef(new Map<string, CanvasElement>());
+  const fallbackSpatialRef = React.useRef<DocSpatialIndex>({
+    index: new SpatialIndex(),
+    lookup: () => null,
+  });
+  const targetSpatialRef = spatialRef ?? fallbackSpatialRef;
   const [state, setState] = React.useState<{ ids: string[]; revision: number }>({
     ids: [],
     revision: 0,
@@ -88,6 +105,10 @@ export function useElementsIndex(doc: Y.Doc): ElementsIndex {
 
   React.useEffect(() => {
     const cache = cacheRef.current;
+    const index = new SpatialIndex();
+    const lookup: ElementLookup = (id) => cache.get(id) ?? null;
+    targetSpatialRef.current = { index, lookup };
+
     const readKey = (key: string) => {
       const ymap = elementsMap.get(key);
       if (!isYMap(ymap)) {
@@ -105,11 +126,16 @@ export function useElementsIndex(doc: Y.Doc): ElementsIndex {
 
     const refreshAll = () => {
       cache.clear();
+      index.clear();
       elementsMap.forEach((value, key) => {
         if (!isYMap(value)) return;
         const element = readElementFromYMap(key, value);
         if (element) cache.set(key, element);
       });
+      for (const element of cache.values()) {
+        index.insert(element.id, getElementBounds(element, lookup));
+      }
+      targetSpatialRef.current = { index, lookup };
       setState((prev) => {
         const ids = sortedIds();
         if (prev.ids.length === ids.length && prev.ids.every((id, index) => id === ids[index])) {
@@ -121,15 +147,29 @@ export function useElementsIndex(doc: Y.Doc): ElementsIndex {
 
     refreshAll();
     const handler = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
+      const changedKeys = new Set<string>();
       for (const event of events) {
         if (event.target === elementsMap) {
           const keysChanged = (event as unknown as { keysChanged?: Set<string> }).keysChanged;
-          keysChanged?.forEach((key) => readKey(key));
+          if (keysChanged) keysChanged.forEach((key) => changedKeys.add(key));
         } else {
           const rootKey = event.path[0];
-          if (typeof rootKey === "string") readKey(rootKey);
+          if (typeof rootKey === "string") changedKeys.add(rootKey);
         }
       }
+      for (const key of changedKeys) readKey(key);
+      for (const key of changedKeys) {
+        const element = cache.get(key);
+        if (element) index.update(key, getElementBounds(element, lookup));
+        else index.remove(key);
+      }
+      // Connector bounds depend on their attached target elements.
+      for (const element of cache.values()) {
+        if (element.type === "connector") {
+          index.update(element.id, getElementBounds(element, lookup));
+        }
+      }
+      targetSpatialRef.current = { index, lookup };
       setState((prev) => {
         const ids = sortedIds();
         if (prev.ids.length === ids.length && prev.ids.every((id, index) => id === ids[index])) {
@@ -140,10 +180,15 @@ export function useElementsIndex(doc: Y.Doc): ElementsIndex {
     };
     elementsMap.observeDeep(handler);
     return () => elementsMap.unobserveDeep(handler);
-  }, [doc, elementsMap]);
+  }, [doc, elementsMap, targetSpatialRef]);
 
   const lookup = React.useCallback<ElementLookup>((id) => cacheRef.current.get(id) ?? null, []);
-  return { ids: state.ids, revision: state.revision, lookup };
+  return {
+    ids: state.ids,
+    revision: state.revision,
+    lookup,
+    spatialIndex: targetSpatialRef.current.index,
+  };
 }
 
 /** Font family used for canvas text (matches the page's computed body font). */

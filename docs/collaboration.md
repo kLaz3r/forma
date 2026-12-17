@@ -37,8 +37,17 @@ elements (Y.Map)
 - **Connectors** reference other elements by id (`start.elementId`,
   `end.elementId`), with stored `x`/`y` coordinates as a fallback. Their world
   endpoints are resolved at render time from the attached element's bounds, so
-  they follow shapes as they move. Deleting an element cascade-deletes attached
-  connectors in the same transaction.
+  they follow shapes as they move. Connectors also carry `routing`
+  (`straight`/`elbow`/`curved`), optional `label`, arrow toggles and style.
+  Deleting an element cascade-deletes attached connectors in the same
+  transaction.
+- **Images** are elements of type `image` carrying only `assetId`, natural
+  dimensions and geometry/style — image bytes are never stored in Yjs. Asset
+  metadata lives in the `assets` table and bytes live in Vercel Blob or local
+  storage.
+- **Styles and layers:** every element has a validated `style` object
+  (including colour, opacity, font size/weight/style/decoration/alignment) and
+  optional `name`, `locked`, `hidden` fields.
 - **Tagged union, validated on read.** `packages/canvas-core` defines a Zod
   schema per element type and a discriminated union (`CanvasElement`). Every
   read from a Y.Map goes through `readElementFromYMap`, which validates and
@@ -46,16 +55,20 @@ elements (Y.Map)
 - **Board titles stay in Postgres.** The Yjs document only holds canvas
   content; metadata and permissions live in relational tables.
 - **Presence is ephemeral.** Names, colours, cursors and selection travel over
-  Yjs Awareness only. Awareness is never written to the document or database.
+  Yjs Awareness only. Awareness is never written to the document or database;
+  remote selection ids are rendered as coloured outlines.
 
 Element limits (enforced by the schemas): text ≤ 10 000 chars, sticky text
-≤ 5 000 chars, ≤ 40 000 freehand coordinates, bounded coordinates and sizes.
+≤ 5 000 chars, ≤ 40 000 freehand coordinates, connector labels ≤ 500 chars,
+layer names ≤ 120 chars, bounded coordinates/sizes and image assets ≤ 10 MB
+(validated server-side with `sharp`).
 
 ### Client write path
 
 All local edits go through typed commands in `packages/canvas-core`
 (`createElement`, `patchElement`, `moveElements`, `deleteElements`,
-`changeZOrder`, clipboard helpers, …). Each command:
+`changeZOrder`, `alignElements`, `distributeElements`, clipboard helpers, …).
+Each command:
 
 1. validates the resulting element against its schema,
 2. writes only the changed keys inside a single Yjs transaction,
@@ -134,8 +147,13 @@ authenticated scope is `readonly`.
 
 Membership/roles are checked at connect time, then re-checked for every open
 connection by `ConnectionRegistry` every 15 s (`COLLAB_REVALIDATE_INTERVAL_MS`).
-If access is gone or the role changed, the server closes the Hocuspocus
-session (`connection.close({ code: 4403, reason })`). A Hocuspocus `CLOSE`
+In addition, the web app publishes affected board ids on the Postgres channel
+`forma_collab_invalidation` after member/role/board/workspace changes; the
+collaboration server listens on a dedicated connection and calls
+`registry.revalidateBoard(boardId)` immediately, closing affected connections
+without waiting for the periodic sweep. If access is gone or the role changed,
+the server closes the Hocuspocus session (`connection.close({ code: 4403,
+reason })`). A Hocuspocus `CLOSE`
 message only detaches the provider without closing the socket, so
 `createBoardConnection` listens for `onClose`, emits `onServerClose`, and
 reconnects the socket. The reconnect requests a fresh token, re-runs
@@ -181,13 +199,14 @@ and wired through Hocuspocus's `onLoadDocument` / `onStoreDocument` hooks.
    `{ source: "local", skipStoreHooks: true }` origin so it does not schedule
    another store.
 5. Encode the full state (`Y.encodeStateAsUpdate`), write it with
-   `version = previous + 1`, and touch `boards.updated_at`; dashboard "last
-   updated" reflects canvas edits, not only renames.
+   `version = previous + 1`, and touch `boards.updated_at` plus the board's
+   `workspaces.updated_at`; dashboard "last updated" and workspace ordering
+   reflect canvas edits, not only renames.
 6. Snapshot policy: create a row in `board_snapshots` when there is no
    snapshot yet, when `version % COLLAB_SNAPSHOT_EVERY === 0` (default 25),
    or when the newest snapshot is older than `COLLAB_SNAPSHOT_INTERVAL_MS`
    (default 5 min). Snapshots beyond `COLLAB_SNAPSHOT_RETENTION` (default 20)
-   are pruned in the same transaction.
+   are pruned in one batched delete in the same transaction.
 
 After a successful store, the server broadcasts a **stateless** message
 `{ type: "persisted", version, at }` to the document's connections
@@ -210,10 +229,11 @@ Other details:
   between instances (that would require Hocuspocus Redis extensions).
 - **Version history / restore:** the web API lists snapshot metadata and
   decodes a snapshot for preview (`GET /api/boards/:id/snapshots[/:snapshotId]`).
-  Restoring (`POST …/:snapshotId/restore`, editors/owners) saves the current
-  persisted document as a safety snapshot and returns the snapshot's validated
-  elements; the client applies them with `replaceElements` in a single
-  `LOCAL_ORIGIN` transaction. That makes restore an ordinary CRDT edit: it
+  Restoring (`POST …/:snapshotId/restore`, editors/owners) takes the same
+  per-board advisory lock as persistence, saves the current persisted document
+  as a safety snapshot and returns the snapshot's validated elements; the
+  client applies them with `replaceElements` in a single `LOCAL_ORIGIN`
+  transaction. That makes restore an ordinary CRDT edit: it
   syncs to all collaborators, persists through the normal path and can be
   undone with Ctrl/Cmd+Z. Because only element content is replaced (not raw
   Yjs state), elements created after the snapshot are deleted and ones removed
@@ -227,12 +247,17 @@ Other details:
 - The board workspace keeps a per-user offline copy in IndexedDB
   (`apps/web/src/lib/board-cache.ts`): cached state is merged into the live
   document on mount with a non-local origin (no undo step), updates are
-  debounced and flushed on page hide/unmount, and the cached copy is deleted
-  when the server reports revoked access / a missing board or on sign-out.
+  debounced and flushed on page hide/unmount, least-recently-used boards are
+  evicted beyond 50 entries / 20 MB, and the cached copy is deleted when the
+  server reports revoked access / a missing board or on sign-out.
 - Status callbacks (`connecting` / `connected` / `disconnected`), sync state,
   authenticated scope (`read-write` / `readonly`), unsynced-change counts,
   persisted acknowledgements and presence entries are forwarded to the canvas
-  store.
+  store. The store tracks `unsyncedChanges`, `lastSyncedAt`, `syncError` and
+  `offlineStorageError`; the top bar pill, connection overlay, error banner and
+  command palette expose offline state, counts and manual retry
+  (`runtime.retryConnection()`, which flushes the local cache and forces a fresh
+  provider reconnect/token request).
 - On a server `CLOSE` message the socket is reconnected (see §3).
 - Presence entries are parsed defensively (`parseAwarenessState`), excluding
   malformed states and the local client.
@@ -244,9 +269,11 @@ Other details:
 
 ## 6. Testing summary
 
-- `packages/canvas-core` (54 tests): geometry, viewport zoom-at-cursor math,
-  schemas/factories, connectors, engine commands, undo/redo across replicas,
-  clipboard, z-order, SVG export, 500-element scenarios.
+- `packages/canvas-core` (72 tests): geometry, viewport zoom-at-cursor math,
+  schemas/factories, connectors/routing/labels, images, text formatting,
+  layers/lock/hide, align/distribute, engine commands, undo/redo across
+  replicas, clipboard, z-order, SVG export (opacity, hidden elements, images,
+  labels), 500-element scenarios.
 - `packages/collaboration` (12 tests): token signing/verification (tamper,
   expiry, wrong secret), stateless messages, awareness guards.
 - `apps/collaboration` integration (15 tests, real Postgres + real
@@ -257,7 +284,11 @@ Other details:
   policy/pruning, merge-before-write, deleted-board handling, role
   demotion/removal revalidation, reconnect after disconnect with edits made
   while offline.
-- End-to-end (`apps/web/e2e`): two browser contexts covering presence,
-  cursors, object creation/move propagation, access control roles and
-  reconnect convergence (runs in GitHub Actions; see README for the Termux
-  limitation).
+- Web integration (39 tests) covers invite links, previews, dashboard
+  discovery filters/favourites/archive/duplicate/move, templates and private
+  image upload/serving; web unit (40 tests) covers UI helpers, templates,
+  offline cache, dashboard URL filters and canvas UI.
+- End-to-end (`apps/web/e2e`, 4 specs): two browser contexts covering presence,
+  cursors, object creation/move propagation, tool retention, access control
+  roles, workflow persistence/exports and reconnect convergence (runs in
+  GitHub Actions; see README for the Termux limitation).

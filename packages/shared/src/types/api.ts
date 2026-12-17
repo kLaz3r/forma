@@ -1,4 +1,4 @@
-import type { BoardRole, WorkspaceRole } from "../constants/roles";
+import type { BoardRole, InvitableBoardRole, WorkspaceRole } from "../constants/roles";
 
 export const API_ERROR_CODES = [
   "BAD_REQUEST",
@@ -62,6 +62,10 @@ export interface BoardDto {
   createdById: string;
   createdByName: string;
   memberCount: number;
+  /** True when the requesting user starred this board. */
+  isFavorite: boolean;
+  /** Archived boards are hidden from the default dashboard listing. */
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -86,6 +90,102 @@ export interface WorkspaceMemberDto {
   joinedAt: string;
   /** True for access derived from workspace ownership rather than a workspace_members row. */
   implicit?: boolean;
+}
+
+/** Uploaded board image asset metadata. */
+export interface AssetDto {
+  id: string;
+  boardId: string;
+  url: string;
+  width: number;
+  height: number;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export type InvitationScope = "board" | "workspace";
+export type InvitationStatus = "pending" | "accepted" | "rejected" | "revoked" | "expired";
+export type InvitationEmailStatus = "sent" | "logged" | "failed";
+
+/** A pending or historical invitation to a board or workspace. */
+export interface InvitationDto {
+  id: string;
+  scope: InvitationScope;
+  boardId: string | null;
+  workspaceId: string | null;
+  /** Board title or workspace name. */
+  targetName: string;
+  email: string;
+  role: string;
+  status: InvitationStatus;
+  invitedBy: string;
+  invitedByName: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+  respondedAt: string | null;
+  respondedByName: string | null;
+  resendCount: number;
+  lastSentAt: string;
+}
+
+/** Returned once when an invitation is created or resent; includes the raw token link. */
+export interface InvitationCreatedDto extends InvitationDto {
+  token: string;
+  inviteUrl: string;
+  emailStatus: InvitationEmailStatus;
+}
+
+export interface InvitationPreviewDto {
+  id: string;
+  scope: InvitationScope;
+  boardId: string | null;
+  workspaceId: string | null;
+  targetName: string;
+  email: string;
+  role: string;
+  status: InvitationStatus;
+  inviterName: string;
+  expiresAt: string;
+}
+
+export interface InvitationResponseDto {
+  invitation: InvitationDto;
+  boardId: string | null;
+  workspaceId: string | null;
+}
+
+/** User-saved reusable component made from canvas elements. */
+export interface ReusableComponentDto {
+  id: string;
+  name: string;
+  description: string | null;
+  /** Normalised element records (bounds start at 0,0). */
+  elements: unknown[];
+  width: number;
+  height: number;
+  elementCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Shareable link that grants a board role when accepted. */
+export interface BoardInviteLinkDto {
+  id: string;
+  boardId: string;
+  token: string;
+  role: InvitableBoardRole;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+/** Public-ish preview shown on the invite acceptance page. */
+export interface BoardInvitePreviewDto {
+  boardId: string;
+  boardTitle: string;
+  workspaceName: string;
+  role: InvitableBoardRole;
+  expiresAt: string | null;
 }
 
 /** Metadata for a point-in-time board snapshot (version history entry). */
@@ -154,8 +254,18 @@ export interface CursorPoint {
   y: number;
 }
 
+/** Text-editing cursor/selection position within a collaborative text element. */
+export interface TextCursorState {
+  elementId: string;
+  /** UTF-16 offset where the selection starts. */
+  anchor: number;
+  /** UTF-16 offset where the selection ends (caret when equal to anchor). */
+  head: number;
+}
+
 export interface AwarenessState {
   user: PresenceUser;
   cursor: CursorPoint | null;
   selection: string[];
+  textCursor?: TextCursorState | null;
 }

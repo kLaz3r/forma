@@ -1,8 +1,13 @@
 "use client";
 
 import * as React from "react";
+import type * as Y from "yjs";
 import {
+  ensureElementYText,
   estimateTextHeight,
+  getCanvasPalette,
+  LOCAL_ORIGIN,
+  mapCanvasColor,
   MAX_STICKY_LENGTH,
   MAX_TEXT_LENGTH,
   patchElement,
@@ -10,10 +15,11 @@ import {
   STICKY_PADDING,
   TEXT_LINE_HEIGHT,
   TEXT_PADDING,
-  type ElementPatch,
+  updateElementText,
   type TextElement,
   type StickyElement,
 } from "@forma/canvas-core";
+import { useTheme } from "@/components/theme-provider";
 import { useBoardRuntime, type BoardRuntime } from "../runtime";
 import { useCanvasStore } from "../store";
 
@@ -22,9 +28,32 @@ function readTextual(doc: BoardRuntime["doc"], id: string): TextElement | Sticky
   return element && (element.type === "text" || element.type === "sticky") ? element : null;
 }
 
+function transformIndexByDelta(
+  delta: readonly { retain?: number; insert?: unknown; delete?: number }[],
+  position: number,
+): number {
+  let oldIndex = 0;
+  let nextPosition = position;
+  for (const operation of delta) {
+    if (operation.retain !== undefined) {
+      oldIndex += operation.retain;
+    } else if (operation.insert !== undefined) {
+      const insertedLength =
+        typeof operation.insert === "string" ? operation.insert.length : 1;
+      if (oldIndex <= nextPosition) nextPosition += insertedLength;
+    } else if (operation.delete !== undefined) {
+      const deleteEnd = oldIndex + operation.delete;
+      if (deleteEnd <= nextPosition) nextPosition -= operation.delete;
+      else if (oldIndex < nextPosition) nextPosition = oldIndex;
+      oldIndex = deleteEnd;
+    }
+  }
+  return Math.max(0, nextPosition);
+}
+
 /**
- * In-place text editor: a transparent textarea positioned over the element in
- * screen space. The underlying Konva text is hidden while editing.
+ * In-place collaborative text editor: a transparent textarea positioned over
+ * the element in screen space, bound directly to the element's Y.Text.
  */
 export function TextEditorOverlay() {
   const runtime = useBoardRuntime();
@@ -32,22 +61,57 @@ export function TextEditorOverlay() {
   const canEdit = useCanvasStore((state) => state.canEdit);
   const viewport = useCanvasStore((state) => state.viewport);
   const elementsVersion = useCanvasStore((state) => state.elementsVersion);
+  const presence = useCanvasStore((state) => state.presence);
+
+  const remoteEditors = React.useMemo(() => {
+    if (!editingId) return [];
+    return presence.filter((entry) => entry.state.textCursor?.elementId === editingId);
+  }, [editingId, presence]);
 
   if (!editingId || !canEdit) return null;
   const element = readTextual(runtime.doc, editingId);
   if (!element) return null;
 
+  const isSticky = element.type === "sticky";
+
   return (
-    <TextEditorArea
-      key={editingId}
-      editingId={editingId}
-      runtime={runtime}
-      initialText={element.text}
-      scale={viewport.scale}
-      offsetX={viewport.x}
-      offsetY={viewport.y}
-      version={elementsVersion}
-    />
+    <>
+      <TextEditorArea
+        key={editingId}
+        editingId={editingId}
+        runtime={runtime}
+        initialText={element.text}
+        scale={viewport.scale}
+        offsetX={viewport.x}
+        offsetY={viewport.y}
+        version={elementsVersion}
+      />
+      {remoteEditors.length > 0 ? (
+        <div
+          className="pointer-events-none absolute z-overlay flex flex-wrap gap-1"
+          style={{
+            left: element.x * viewport.scale + viewport.x,
+            top: element.y * viewport.scale + viewport.y - (isSticky ? 18 : 22) * viewport.scale,
+            maxWidth: Math.max(120, element.width * viewport.scale),
+          }}
+          data-testid="remote-text-presence"
+        >
+          {remoteEditors.map((entry) => {
+            const state = entry.state;
+            return (
+              <span
+                key={entry.clientId}
+                className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white shadow-sm"
+                style={{ backgroundColor: state.user.color }}
+                title={`${state.user.name} is editing this text`}
+              >
+                {state.user.name}
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -67,77 +131,164 @@ function TextEditorArea({
   offsetY: number;
   version: number;
 }) {
+  const { theme } = useTheme();
+  const palette = getCanvasPalette(theme);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
-  const [value, setValue] = React.useState(initialText);
+  const yTextRef = React.useRef<Y.Text | null>(null);
   const valueRef = React.useRef(initialText);
+  const [value, setValue] = React.useState(initialText);
   const finishedRef = React.useRef(false);
-  const commitTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSelectionRef = React.useRef<{ start: number; end: number } | null>(null);
+  const heightTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const composingRef = React.useRef(false);
 
   const element = readTextual(runtime.doc, editingId);
 
-  const commit = React.useCallback(
-    (nextValue: string, exit: boolean) => {
-      if (exit) runtime.history.stopCapturing();
+  const flushHeight = React.useCallback(
+    (nextText?: string) => {
       const current = readTextual(runtime.doc, editingId);
-      if (current) {
-        const maxLength = current.type === "text" ? MAX_TEXT_LENGTH : MAX_STICKY_LENGTH;
-        const text = nextValue.slice(0, maxLength);
-        const patch: ElementPatch = { text };
-        if (current.type === "text") {
-          patch.height = Math.max(
-            current.style.fontSize * 1.3 + 8,
-            estimateTextHeight(text || " ", current.style.fontSize, current.width),
-          );
-        }
-        const textChanged = text !== current.text;
-        const heightChanged = patch.height !== undefined && patch.height !== current.height;
-        if (textChanged || heightChanged) {
-          patchElement(runtime.doc, editingId, patch);
-          runtime.notifyLocalEdit();
-        }
-      }
-      if (exit) {
-        runtime.history.stopCapturing();
-        useCanvasStore.getState().setEditingId(null);
+      if (!current || current.type !== "text") return;
+      const text = nextText ?? yTextRef.current?.toString() ?? valueRef.current;
+      const height = Math.max(
+        current.style.fontSize * 1.3 + 8,
+        estimateTextHeight(text || " ", current.style.fontSize, current.width),
+      );
+      if (Math.abs(height - current.height) > 0.5) {
+        patchElement(runtime.doc, editingId, { height }, LOCAL_ORIGIN);
+        runtime.notifyLocalEdit();
       }
     },
     [runtime, editingId],
   );
 
-  React.useEffect(() => {
+  const scheduleHeight = React.useCallback(
+    (nextText: string) => {
+      if (heightTimerRef.current) clearTimeout(heightTimerRef.current);
+      heightTimerRef.current = setTimeout(() => {
+        heightTimerRef.current = null;
+        flushHeight(nextText);
+      }, 120);
+    },
+    [flushHeight],
+  );
+
+  const publishSelection = React.useCallback(() => {
     const textarea = textareaRef.current;
-    if (!textarea) return;
-    textarea.focus({ preventScroll: true });
-    const end = textarea.value.length;
-    textarea.setSelectionRange(end, end);
-    runtime.history.stopCapturing();
-    return () => {
-      if (commitTimerRef.current) {
-        clearTimeout(commitTimerRef.current);
-        commitTimerRef.current = null;
+    const awareness = runtime.awareness;
+    if (!awareness) return;
+    if (!textarea) {
+      awareness.setLocalStateField("textCursor", null);
+      return;
+    }
+    awareness.setLocalStateField("textCursor", {
+      elementId: editingId,
+      anchor: textarea.selectionStart,
+      head: textarea.selectionEnd,
+    });
+  }, [runtime, editingId]);
+
+  React.useEffect(() => {
+    const ytext = ensureElementYText(runtime.doc, editingId);
+    yTextRef.current = ytext;
+    const textarea = textareaRef.current;
+    if (ytext) {
+      const initial = ytext.toString();
+      valueRef.current = initial;
+      setValue(initial);
+      const handler = (
+        event: Y.YTextEvent,
+        transaction: Y.Transaction,
+      ) => {
+        const nextText = ytext.toString();
+        if (transaction.origin !== LOCAL_ORIGIN && textarea && !composingRef.current) {
+          const start = textarea.selectionStart ?? nextText.length;
+          const end = textarea.selectionEnd ?? nextText.length;
+          const nextStart = transformIndexByDelta(event.delta, start);
+          const nextEnd = transformIndexByDelta(event.delta, end);
+          pendingSelectionRef.current = {
+            start: Math.min(nextStart, nextEnd),
+            end: Math.max(nextStart, nextEnd),
+          };
+        }
+        valueRef.current = nextText;
+        setValue(nextText);
+        if (readTextual(runtime.doc, editingId)?.type === "text") {
+          scheduleHeight(nextText);
+        }
+      };
+      ytext.observe(handler);
+      runtime.history.stopCapturing();
+      if (textarea) {
+        textarea.focus({ preventScroll: true });
+        const end = ytext.length;
+        textarea.setSelectionRange(end, end);
+        publishSelection();
       }
+      return () => {
+        ytext.unobserve(handler);
+        if (heightTimerRef.current) {
+          clearTimeout(heightTimerRef.current);
+          heightTimerRef.current = null;
+        }
+        runtime.awareness?.setLocalStateField("textCursor", null);
+      };
+    }
+    runtime.history.stopCapturing();
+    if (textarea) {
+      textarea.focus({ preventScroll: true });
+      const end = textarea.value.length;
+      textarea.setSelectionRange(end, end);
+      publishSelection();
+    }
+    return () => {
+      if (heightTimerRef.current) {
+        clearTimeout(heightTimerRef.current);
+        heightTimerRef.current = null;
+      }
+      runtime.awareness?.setLocalStateField("textCursor", null);
     };
-  }, [runtime]);
+  }, [runtime, editingId, scheduleHeight, publishSelection]);
+
+  React.useLayoutEffect(() => {
+    const pending = pendingSelectionRef.current;
+    const textarea = textareaRef.current;
+    if (!pending || !textarea) return;
+    pendingSelectionRef.current = null;
+    textarea.setSelectionRange(pending.start, pending.end);
+    publishSelection();
+  }, [value, publishSelection]);
 
   const finish = React.useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    if (commitTimerRef.current) {
-      clearTimeout(commitTimerRef.current);
-      commitTimerRef.current = null;
+    if (heightTimerRef.current) {
+      clearTimeout(heightTimerRef.current);
+      heightTimerRef.current = null;
     }
-    commit(valueRef.current, true);
-  }, [commit]);
+    flushHeight();
+    runtime.history.stopCapturing();
+    runtime.awareness?.setLocalStateField("textCursor", null);
+    useCanvasStore.getState().setEditingId(null);
+  }, [runtime, flushHeight]);
 
   const handleChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const next = event.target.value;
-    valueRef.current = next;
-    setValue(next);
-    if (commitTimerRef.current) clearTimeout(commitTimerRef.current);
-    commitTimerRef.current = setTimeout(() => {
-      commitTimerRef.current = null;
-      commit(valueRef.current, false);
-    }, 220);
+    const current = readTextual(runtime.doc, editingId);
+    const maxLength = current?.type === "sticky" ? MAX_STICKY_LENGTH : MAX_TEXT_LENGTH;
+    const raw = event.target.value;
+    const next = raw.slice(0, maxLength);
+    if (next !== raw) event.target.value = next;
+    if (!yTextRef.current) {
+      yTextRef.current = ensureElementYText(runtime.doc, editingId);
+    }
+    const changed = updateElementText(runtime.doc, editingId, next, LOCAL_ORIGIN);
+    if (changed) {
+      runtime.notifyLocalEdit();
+      if (current?.type === "text") scheduleHeight(next);
+    } else if (valueRef.current !== next) {
+      valueRef.current = next;
+      setValue(next);
+    }
+    publishSelection();
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -152,6 +303,13 @@ function TextEditorArea({
   if (!element) return null;
   const isSticky = element.type === "sticky";
   const fontSize = element.style.fontSize * scale;
+  const textColor = mapCanvasColor(element.style.textColor, theme);
+  const styledFill = mapCanvasColor(element.style.fill, theme);
+  const stickyBackground = isSticky
+    ? styledFill === "transparent"
+      ? palette.stickyFallbackFill
+      : styledFill
+    : "transparent";
   const style: React.CSSProperties = {
     position: "absolute",
     left: element.x * scale + offsetX,
@@ -164,19 +322,18 @@ function TextEditorArea({
     fontSize,
     lineHeight: String(TEXT_LINE_HEIGHT),
     fontFamily: "inherit",
-    fontWeight: 400,
-    color: element.style.textColor,
-    background: isSticky
-      ? element.style.fill === "transparent"
-        ? "#FEF3C7"
-        : element.style.fill
-      : "transparent",
+    fontWeight: element.style.fontWeight === "bold" ? 700 : 400,
+    fontStyle: element.style.fontStyle,
+    textDecoration: element.style.textDecoration === "underline" ? "underline" : "none",
+    textAlign: element.style.textAlign,
+    color: textColor,
+    background: stickyBackground,
     borderRadius: isSticky ? 8 * scale : 0,
     outline: "none",
     resize: "none",
     overflow: "hidden",
-    boxShadow: isSticky ? undefined : "0 0 0 2px rgba(99, 102, 241, 0.55)",
-    caretColor: "#4F46E5",
+    boxShadow: isSticky ? undefined : `0 0 0 2px ${palette.draftSelection}8c`,
+    caretColor: palette.selection,
   };
 
   return (
@@ -186,6 +343,16 @@ function TextEditorArea({
       onChange={handleChange}
       onBlur={finish}
       onKeyDown={handleKeyDown}
+      onSelect={publishSelection}
+      onMouseUp={publishSelection}
+      onKeyUp={publishSelection}
+      onCompositionStart={() => {
+        composingRef.current = true;
+      }}
+      onCompositionEnd={() => {
+        composingRef.current = false;
+        publishSelection();
+      }}
       spellCheck={false}
       autoCapitalize="sentences"
       aria-label="Edit text"

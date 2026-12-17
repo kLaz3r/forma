@@ -16,6 +16,7 @@ import { useCanvasStore } from "../store";
 
 export interface UseBoardConnectionOptions {
   boardId: string;
+  boardTitle: string;
   collabUrl: string;
   user: UserDto;
   role: BoardRole;
@@ -35,7 +36,13 @@ interface ConnectionResources {
  * the effect wiring (connection + listeners) is safe to re-run under React
  * StrictMode.
  */
-export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardConnectionOptions) {
+export function useBoardConnection({
+  boardId,
+  boardTitle,
+  collabUrl,
+  user,
+  role,
+}: UseBoardConnectionOptions) {
   const resourcesRef = React.useRef<ConnectionResources | null>(null);
 
   if (!resourcesRef.current) {
@@ -44,6 +51,7 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
     const cursor = { pending: undefined as { x: number; y: number } | null | undefined, raf: 0 };
     const runtime: BoardRuntime = {
       boardId,
+      boardTitle,
       doc,
       history,
       awareness: null,
@@ -62,6 +70,7 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
           cursor.pending = undefined;
         });
       },
+      retryConnection: () => undefined,
       destroy() {
         if (cursor.raf) cancelAnimationFrame(cursor.raf);
         cursor.raf = 0;
@@ -88,6 +97,10 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
       doc,
       onError: (error) => {
         console.warn("[board-cache] local persistence unavailable", error);
+        const detail = error instanceof Error && error.message ? error.message : "Unknown error";
+        useCanvasStore
+          .getState()
+          .setOfflineStorageError(`Offline saving is unavailable: ${detail}`);
       },
     });
 
@@ -98,11 +111,20 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
       boardId,
       document: doc,
       getToken: async () => {
-        const response = await apiFetch<{ data: CollabTokenResponse }>(
-          `/api/boards/${boardId}/collab-token`,
-          { method: "POST" },
-        );
-        return response.data.token;
+        try {
+          const response = await apiFetch<{ data: CollabTokenResponse }>(
+            `/api/boards/${boardId}/collab-token`,
+            { method: "POST" },
+          );
+          return response.data.token;
+        } catch (error) {
+          const message =
+            error instanceof Error && error.message
+              ? error.message
+              : "Could not reach Forma to start sync.";
+          useCanvasStore.getState().setSyncError(message);
+          throw error;
+        }
       },
       onStatus: (status) => {
         if (!active) return;
@@ -110,22 +132,33 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
         s.setStatus(status);
         if (status === "disconnected") {
           s.setSynced(false);
-          s.setSaveState("offline");
+          if (s.saveState !== "error") s.setSaveState("offline");
         } else if (status === "connected") {
-          if (s.saveState === "offline") s.setSaveState("saving");
+          if (s.saveState === "offline" || s.saveState === "error") {
+            s.setSaveState(s.unsyncedChanges > 0 ? "saving" : "saved");
+          }
         }
       },
       onSynced: (synced) => {
         if (!active) return;
         const s = useCanvasStore.getState();
         s.setSynced(synced);
-        if (synced && s.saveState !== "saving") s.setSaveState("saved");
+        if (synced) {
+          s.setSyncError(null);
+          if (s.unsyncedChanges > 0) {
+            if (s.saveState !== "error") s.setSaveState("saving");
+          } else if (s.saveState === "offline" || s.saveState === "error") {
+            s.setSaveState("saved");
+          }
+        }
       },
       onAuthenticated: (scope) => {
         if (!active) return;
         const s = useCanvasStore.getState();
         s.setScope(scope);
         s.setCanEdit(scope === "read-write");
+        s.setSyncError(null);
+        if (s.saveState === "error") s.setSaveState("saving");
         if (scope === "readonly") {
           if (s.tool !== "select" && s.tool !== "hand") s.setTool("select");
           s.setEditingId(null);
@@ -138,23 +171,36 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
         if (reason === "forbidden" || reason === "board-mismatch" || reason === "unknown-board") {
           // Access was revoked or the board is gone: do not keep a local copy.
           void cache.clear();
+          s.setSyncError(null);
           s.setAccessRevoked(
             reason === "forbidden"
               ? "You no longer have access to this board. Ask a board owner to invite you again."
               : "This board is no longer available. It may have been deleted.",
           );
         } else {
-          s.setSaveState("offline");
+          const message =
+            reason === "token-failed"
+              ? "Could not verify your session with the sync server. Check your connection and retry."
+              : `The sync server rejected the connection${reason ? ` (${reason})` : ""}. Try again in a moment.`;
+          s.setSyncError(message);
+          s.setSaveState(s.status === "disconnected" ? "offline" : "error");
         }
       },
       onUnsyncedChanges: (count) => {
         if (!active) return;
-        if (count > 0) useCanvasStore.getState().setSaveState("saving");
+        const s = useCanvasStore.getState();
+        s.setUnsyncedChanges(count);
+        if (count > 0 && s.status !== "disconnected" && s.saveState !== "error") {
+          s.setSaveState("saving");
+        }
       },
-      onPersisted: (version) => {
+      onPersisted: (version, at) => {
         if (!active) return;
         const s = useCanvasStore.getState();
         s.setPersistedVersion(version);
+        s.setLastSyncedAt(at || Date.now());
+        s.setUnsyncedChanges(0);
+        s.setSyncError(null);
         s.setSaveState("saved");
       },
       onPresence: (entries) => {
@@ -163,9 +209,20 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
       },
       onServerClose: () => {
         if (!active) return;
-        useCanvasStore.getState().setSynced(false);
+        const s = useCanvasStore.getState();
+        s.setSynced(false);
+        s.setSaveState("offline");
+        s.setSyncError("The sync connection was closed. Reconnecting…");
       },
     });
+
+    runtime.retryConnection = () => {
+      const s = useCanvasStore.getState();
+      s.setSyncError(null);
+      if (s.status !== "connected") s.setStatus("connecting");
+      void cache.flush();
+      connection.retry();
+    };
 
     runtime.awareness = connection.awareness;
     if (connection.awareness) {
@@ -176,7 +233,7 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
       if (!active) return;
       if (isLocalOrigin(origin)) {
         const s = useCanvasStore.getState();
-        if (s.saveState !== "offline") s.setSaveState("saving");
+        if (s.saveState !== "offline" && s.saveState !== "error") s.setSaveState("saving");
       }
     };
     doc.on("update", onDocUpdate);
@@ -219,6 +276,7 @@ export function useBoardConnection({ boardId, collabUrl, user, role }: UseBoardC
         cursor.raf = 0;
       }
       runtime.awareness = null;
+      runtime.retryConnection = () => undefined;
       connection.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

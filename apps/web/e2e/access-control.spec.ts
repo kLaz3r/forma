@@ -79,6 +79,7 @@ test("access control: denied until invited, read-only as viewer, editable after 
 
     // Clear A's own selection so the toolbar can only reappear if the click
     // actually hits the shape B just created (rectangle at 600,240 -> centre 690,295).
+    await pageA.getByTestId("tool-select").click();
     await pageA.keyboard.press("Escape");
     await expect(pageA.getByTestId("context-toolbar")).toBeHidden();
     await expectSelectable(pageA, 690, 295);

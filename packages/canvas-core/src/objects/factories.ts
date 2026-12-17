@@ -4,8 +4,13 @@ import type {
   CanvasElement,
   ConnectorElement,
   ConnectorEndpoint,
+  ConnectorMarker,
+  ConnectorRouting,
   ElementStyle,
+  FrameElement,
   FreehandElement,
+  ImageCrop,
+  ImageElement,
   ShapeElement,
   StickyElement,
   TextElement,
@@ -22,10 +27,14 @@ export const DEFAULT_STYLE: ElementStyle = {
   opacity: 1,
   textColor: "#111827",
   fontSize: 20,
+  fontWeight: "normal",
+  fontStyle: "normal",
+  textDecoration: "none",
+  textAlign: "left",
 };
 
 export const DEFAULT_STYLES: Record<
-  "shape" | "text" | "sticky" | "connector" | "freehand",
+  "shape" | "text" | "sticky" | "connector" | "freehand" | "image" | "frame",
   ElementStyle
 > = {
   shape: { ...DEFAULT_STYLE },
@@ -54,6 +63,18 @@ export const DEFAULT_STYLES: Record<
     fill: "transparent",
     strokeWidth: 3,
   },
+  image: {
+    ...DEFAULT_STYLE,
+    fill: "transparent",
+    stroke: "transparent",
+    strokeWidth: 0,
+  },
+  frame: {
+    ...DEFAULT_STYLE,
+    fill: "#FFFFFF",
+    stroke: "#94A3B8",
+    strokeWidth: 1.5,
+  },
 };
 
 export function makeStyle(base: ElementStyle, overrides?: Partial<ElementStyle>): ElementStyle {
@@ -67,6 +88,7 @@ export const DEFAULT_SIZES = {
   sticky: { width: 180, height: 180 },
   text: { width: 240 },
   freehand: { width: 1, height: 1 },
+  frame: { width: 640, height: 400 },
 } as const;
 
 export interface CreateShapeOptions {
@@ -165,6 +187,10 @@ export interface CreateConnectorOptions {
   end: ConnectorEndpoint;
   startArrow?: boolean;
   endArrow?: boolean;
+  startMarker?: ConnectorMarker;
+  endMarker?: ConnectorMarker;
+  routing?: ConnectorRouting;
+  label?: string;
   style?: Partial<ElementStyle>;
 }
 
@@ -177,14 +203,24 @@ export function createConnectorElement(options: CreateConnectorOptions): Connect
       elementId: options.start.elementId,
       x: options.start.x,
       y: options.start.y,
+      ...(options.start.anchor !== undefined ? { anchor: options.start.anchor } : {}),
     },
     end: {
       elementId: options.end.elementId,
       x: options.end.x,
       y: options.end.y,
+      ...(options.end.anchor !== undefined ? { anchor: options.end.anchor } : {}),
     },
-    startArrow: options.startArrow ?? false,
-    endArrow: options.endArrow ?? true,
+    startArrow:
+      options.startArrow ??
+      (options.startMarker !== undefined ? options.startMarker !== "none" : false),
+    endArrow:
+      options.endArrow ??
+      (options.endMarker !== undefined ? options.endMarker !== "none" : true),
+    ...(options.startMarker !== undefined ? { startMarker: options.startMarker } : {}),
+    ...(options.endMarker !== undefined ? { endMarker: options.endMarker } : {}),
+    routing: options.routing ?? "straight",
+    ...(options.label !== undefined ? { label: options.label } : {}),
     style: makeStyle(DEFAULT_STYLES.connector, options.style),
   };
 }
@@ -240,6 +276,74 @@ export function createFreehandElement(options: CreateFreehandOptions): FreehandE
     z: options.z,
     style: makeStyle(DEFAULT_STYLES.freehand, options.style),
     points: relative,
+  };
+}
+
+export interface CreateImageOptions {
+  id: string;
+  x: number;
+  y: number;
+  z: string;
+  assetId: string;
+  naturalWidth: number;
+  naturalHeight: number;
+  width?: number;
+  height?: number;
+  rotation?: number;
+  alt?: string;
+  crop?: ImageCrop;
+  style?: Partial<ElementStyle>;
+}
+
+export function createImageElement(options: CreateImageOptions): ImageElement {
+  const naturalWidth = Math.max(1, Math.round(options.naturalWidth));
+  const naturalHeight = Math.max(1, Math.round(options.naturalHeight));
+  const maxDim = 480;
+  const scale = Math.min(1, maxDim / Math.max(naturalWidth, naturalHeight));
+  const defaultWidth = Math.max(1, Math.round(naturalWidth * scale));
+  const defaultHeight = Math.max(1, Math.round(naturalHeight * scale));
+  return {
+    id: elementIdSchema.parse(options.id),
+    type: "image",
+    x: options.x,
+    y: options.y,
+    width: Math.max(1, options.width ?? defaultWidth),
+    height: Math.max(1, options.height ?? defaultHeight),
+    rotation: options.rotation ?? 0,
+    z: options.z,
+    style: makeStyle(DEFAULT_STYLES.image, options.style),
+    assetId: options.assetId,
+    naturalWidth,
+    naturalHeight,
+    ...(options.alt !== undefined ? { alt: options.alt.slice(0, 200) } : {}),
+    ...(options.crop !== undefined ? { crop: options.crop } : {}),
+  };
+}
+
+export interface CreateFrameOptions {
+  id: string;
+  x: number;
+  y: number;
+  z: string;
+  width?: number;
+  height?: number;
+  name?: string;
+  rotation?: number;
+  style?: Partial<ElementStyle>;
+}
+
+export function createFrameElement(options: CreateFrameOptions): FrameElement {
+  return {
+    id: elementIdSchema.parse(options.id),
+    type: "frame",
+    x: options.x,
+    y: options.y,
+    width: Math.max(40, options.width ?? DEFAULT_SIZES.frame.width),
+    height: Math.max(40, options.height ?? DEFAULT_SIZES.frame.height),
+    rotation: options.rotation ?? 0,
+    z: options.z,
+    style: makeStyle(DEFAULT_STYLES.frame, options.style),
+    name: (options.name ?? "Frame").slice(0, 120),
   };
 }
 

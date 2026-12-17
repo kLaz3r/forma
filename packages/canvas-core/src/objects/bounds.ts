@@ -1,7 +1,60 @@
 import type { Point } from "../geometry/math";
 import { rotatedRectBounds, unionRects, type Rect } from "../geometry/rect";
-import type { CanvasElement, ConnectorElement, ElementStyle } from "./types";
+import type {
+  CanvasElement,
+  ConnectorAnchor,
+  ConnectorElement,
+  ConnectorRouting,
+  ElementStyle,
+} from "./types";
 import { isConnectorElement } from "./types";
+
+export type FixedConnectorAnchor = Exclude<ConnectorAnchor, "auto">;
+export const CONNECTOR_ANCHOR_SIDES: readonly FixedConnectorAnchor[] = [
+  "top",
+  "right",
+  "bottom",
+  "left",
+];
+
+/** Cardinal anchor points on the outline of a shape. */
+export function getElementAnchorPoints(
+  element: Exclude<CanvasElement, ConnectorElement>,
+  lookup?: ElementLookup,
+): Record<FixedConnectorAnchor, Point> {
+  const bounds = getElementBounds(element, lookup);
+  const cx = bounds.x + bounds.width / 2;
+  const cy = bounds.y + bounds.height / 2;
+  return {
+    top: { x: cx, y: bounds.y },
+    right: { x: bounds.x + bounds.width, y: cy },
+    bottom: { x: cx, y: bounds.y + bounds.height },
+    left: { x: bounds.x, y: cy },
+  };
+}
+
+export function connectorAnchorPoint(
+  element: Exclude<CanvasElement, ConnectorElement>,
+  side: FixedConnectorAnchor,
+  lookup?: ElementLookup,
+): Point {
+  return getElementAnchorPoints(element, lookup)[side];
+}
+
+/** Picks the side of a shape that faces the opposite endpoint. */
+export function chooseConnectorAnchor(
+  element: Exclude<CanvasElement, ConnectorElement>,
+  toward: Point,
+  lookup?: ElementLookup,
+): FixedConnectorAnchor {
+  const bounds = getElementBounds(element, lookup);
+  const cx = bounds.x + bounds.width / 2;
+  const cy = bounds.y + bounds.height / 2;
+  const dx = toward.x - cx;
+  const dy = toward.y - cy;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left";
+  return dy >= 0 ? "bottom" : "top";
+}
 
 export type ElementLookup = (id: string) => CanvasElement | null | undefined;
 
@@ -27,10 +80,30 @@ export function resolveConnectorPoints(
 ): { start: Point; end: Point } {
   const rawStart = rawEndpoint(connector.start, lookup);
   const rawEnd = rawEndpoint(connector.end, lookup);
+  const routing: ConnectorRouting = connector.routing ?? "straight";
+  const resolveAttached = (
+    endpoint: ConnectorElement["start"],
+    element: Exclude<CanvasElement, ConnectorElement>,
+    toward: Point,
+  ): Point => {
+    if (endpoint.anchor && endpoint.anchor !== "auto") {
+      return connectorAnchorPoint(element, endpoint.anchor, lookup);
+    }
+    if (routing === "elbow") {
+      return connectorAnchorPoint(
+        element,
+        chooseConnectorAnchor(element, toward, lookup),
+        lookup,
+      );
+    }
+    return projectOntoElement(element, toward);
+  };
   const start = rawStart.attached
-    ? projectOntoElement(rawStart.element, rawEnd.point)
+    ? resolveAttached(connector.start, rawStart.element, rawEnd.point)
     : rawStart.point;
-  const end = rawEnd.attached ? projectOntoElement(rawEnd.element, rawStart.point) : rawEnd.point;
+  const end = rawEnd.attached
+    ? resolveAttached(connector.end, rawEnd.element, rawStart.point)
+    : rawEnd.point;
   return { start, end };
 }
 
@@ -123,6 +196,10 @@ export function styleEquals(a: ElementStyle, b: ElementStyle): boolean {
     a.strokeStyle === b.strokeStyle &&
     a.opacity === b.opacity &&
     a.textColor === b.textColor &&
-    a.fontSize === b.fontSize
+    a.fontSize === b.fontSize &&
+    a.fontWeight === b.fontWeight &&
+    a.fontStyle === b.fontStyle &&
+    a.textDecoration === b.textDecoration &&
+    a.textAlign === b.textAlign
   );
 }

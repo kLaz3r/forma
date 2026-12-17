@@ -5,7 +5,7 @@ import { Group } from "react-konva";
 import type { Group as KonvaGroup } from "konva/lib/Group";
 import type { KonvaEventObject } from "konva/lib/Node";
 import type * as Y from "yjs";
-import type { CanvasElement, ElementLookup } from "@forma/canvas-core";
+import type { CanvasElement, CanvasThemeName, ElementLookup } from "@forma/canvas-core";
 import { useElement } from "../hooks/use-elements";
 import { boxNodeGeometry } from "../lib/node-transform";
 import { useCanvasStore } from "../store";
@@ -22,6 +22,8 @@ export interface ElementNodeProps {
   registerNode: RegisterNode;
   onPointerDown: ElementPointerHandler;
   onDoubleClick: ElementPointerHandler;
+  theme: CanvasThemeName;
+  sketch: boolean;
 }
 
 /**
@@ -36,6 +38,8 @@ export const ElementNode = React.memo(function ElementNode({
   registerNode,
   onPointerDown,
   onDoubleClick,
+  theme,
+  sketch,
 }: ElementNodeProps) {
   const element = useElement(id, ymap);
   const tool = useCanvasStore((state) => state.tool);
@@ -51,9 +55,9 @@ export const ElementNode = React.memo(function ElementNode({
     return () => registerNode(id, null);
   }, [id, registerNode]);
 
-  if (!element || element.type === "connector") return null;
+  if (!element || element.type === "connector" || element.hidden) return null;
 
-  const listening = !editing && tool !== "hand";
+  const listening = !editing && tool !== "hand" && !element.locked;
   const geometry = boxNodeGeometry(element);
 
   const handlePointerDown = (event: CanvasPointerEvent) => {
@@ -82,7 +86,14 @@ export const ElementNode = React.memo(function ElementNode({
       onDblClick={handleDoubleClick}
       onDblTap={handleDoubleClick}
     >
-      <ElementContent element={element} lookup={lookup} selected={selected} editing={editing} />
+      <ElementContent
+        element={element}
+        lookup={lookup}
+        selected={selected}
+        editing={editing}
+        theme={theme}
+        sketch={sketch}
+      />
     </Group>
   );
 });
@@ -104,6 +115,8 @@ export const ConnectorNode = React.memo(function ConnectorNode({
   registerNode,
   onPointerDown,
   onDoubleClick,
+  theme,
+  sketch,
 }: ConnectorNodeProps) {
   const element = useElement(id, ymap);
   const tool = useCanvasStore((state) => state.tool);
@@ -118,20 +131,26 @@ export const ConnectorNode = React.memo(function ConnectorNode({
     return () => registerNode(id, null);
   }, [id, registerNode]);
 
-  if (!element || element.type !== "connector") return null;
+  if (!element || element.type !== "connector" || element.hidden) return null;
 
   return (
     <Group
       ref={groupRef}
       name="element"
       opacity={element.style.opacity}
-      listening={tool !== "hand"}
+      listening={tool !== "hand" && !element.locked}
       onMouseDown={(event) => onPointerDown(event, element)}
       onTouchStart={(event) => onPointerDown(event, element)}
       onDblClick={(event) => onDoubleClick(event, element)}
       onDblTap={(event) => onDoubleClick(event, element)}
     >
-      <ElementContent element={element} lookup={lookup} selected={selected} />
+      <ElementContent
+        element={element}
+        lookup={lookup}
+        selected={selected}
+        theme={theme}
+        sketch={sketch}
+      />
       <RevisionMarker revision={revision} />
     </Group>
   );

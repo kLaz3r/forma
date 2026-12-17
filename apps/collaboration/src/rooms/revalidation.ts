@@ -61,25 +61,43 @@ export class ConnectionRegistry {
   /** Re-checks every tracked connection. Exposed for tests. */
   async revalidate(): Promise<void> {
     for (const [connection, { documentName }] of [...this.entries]) {
-      const context = connection.context;
-      if (!context?.userId) {
-        this.close(connection, "forbidden");
+      await this.revalidateConnection(connection, documentName);
+    }
+  }
+
+  /**
+   * Re-checks only the connections of one board. Triggered by database
+   * notifications so revocations and role changes disconnect immediately.
+   */
+  async revalidateBoard(documentName: string): Promise<void> {
+    for (const [connection, meta] of [...this.entries]) {
+      if (meta.documentName !== documentName) continue;
+      await this.revalidateConnection(connection, meta.documentName);
+    }
+  }
+
+  private async revalidateConnection(
+    connection: Connection<ConnectionContext>,
+    documentName: string,
+  ): Promise<void> {
+    const context = connection.context;
+    if (!context?.userId) {
+      this.close(connection, "forbidden");
+      this.entries.delete(connection);
+      return;
+    }
+    try {
+      const access = await resolveBoardAccess(this.db, context.userId, documentName);
+      if (!access) {
+        this.close(connection, "access-revoked");
         this.entries.delete(connection);
-        continue;
+      } else if (access.role !== context.role) {
+        this.close(connection, "access-changed");
+        this.entries.delete(connection);
       }
-      try {
-        const access = await resolveBoardAccess(this.db, context.userId, documentName);
-        if (!access) {
-          this.close(connection, "access-revoked");
-          this.entries.delete(connection);
-        } else if (access.role !== context.role) {
-          this.close(connection, "access-changed");
-          this.entries.delete(connection);
-        }
-      } catch (error) {
-        // Transient database errors must not disconnect healthy clients.
-        this.onError?.(error);
-      }
+    } catch (error) {
+      // Transient database errors must not disconnect healthy clients.
+      this.onError?.(error);
     }
   }
 

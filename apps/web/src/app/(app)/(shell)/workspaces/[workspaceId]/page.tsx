@@ -3,6 +3,10 @@ import { AccessDenied } from "@/features/access/components/access-denied";
 import { DashboardView } from "@/features/dashboard/components/dashboard-view";
 import { listBoards } from "@/features/boards/server/service";
 import {
+  dashboardListOptions,
+  readDashboardFilters,
+} from "@/features/boards/server/filters";
+import {
   getWorkspaceForUser,
   listWorkspaces,
 } from "@/features/workspaces/server/service";
@@ -14,13 +18,16 @@ export const dynamic = "force-dynamic";
 
 export default async function WorkspacePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ workspaceId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await getServerSessionUser();
   if (!user) redirect("/sign-in");
   const { workspaceId } = await params;
   if (!isUuid(workspaceId)) notFound();
+  const filters = readDashboardFilters(await searchParams);
 
   const db = getDb();
   let workspace;
@@ -43,7 +50,7 @@ export default async function WorkspacePage({
 
   const [workspaces, boards] = await Promise.all([
     listWorkspaces(db, user.id),
-    listBoards(db, user.id, { workspaceId, page: 1, limit: 9 }),
+    listBoards(db, user.id, { workspaceId, ...dashboardListOptions(filters) }),
   ]);
 
   return (
@@ -53,6 +60,7 @@ export default async function WorkspacePage({
       workspaces={workspaces}
       initialBoards={boards}
       activeWorkspace={workspace}
+      initialFilters={filters}
     />
   );
 }

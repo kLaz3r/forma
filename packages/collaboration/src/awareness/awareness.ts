@@ -3,8 +3,10 @@ import { presenceColorFor, type AwarenessState, type PresenceUser } from "@forma
 export const AWARENESS_USER_FIELD = "user";
 export const AWARENESS_CURSOR_FIELD = "cursor";
 export const AWARENESS_SELECTION_FIELD = "selection";
+export const AWARENESS_TEXT_CURSOR_FIELD = "textCursor";
 
 const MAX_SELECTION_IDS = 2_000;
+const MAX_TEXT_OFFSET = 1_000_000;
 
 export function createPresenceUser(input: {
   id: string;
@@ -56,6 +58,27 @@ export function parseAwarenessState(value: unknown): AwarenessState | null {
       .slice(0, MAX_SELECTION_IDS);
   }
 
+  let textCursor: AwarenessState["textCursor"];
+  if (isRecord(value.textCursor)) {
+    const { elementId, anchor, head } = value.textCursor;
+    if (
+      typeof elementId === "string" &&
+      elementId.length > 0 &&
+      typeof anchor === "number" &&
+      Number.isFinite(anchor) &&
+      typeof head === "number" &&
+      Number.isFinite(head)
+    ) {
+      const clampOffset = (offset: number) =>
+        Math.max(0, Math.min(MAX_TEXT_OFFSET, Math.floor(offset)));
+      textCursor = {
+        elementId: elementId.slice(0, 64),
+        anchor: clampOffset(anchor),
+        head: clampOffset(head),
+      };
+    }
+  }
+
   return {
     user: {
       id: user.id.slice(0, 128),
@@ -65,6 +88,7 @@ export function parseAwarenessState(value: unknown): AwarenessState | null {
     },
     cursor,
     selection,
+    ...(textCursor ? { textCursor } : {}),
   };
 }
 

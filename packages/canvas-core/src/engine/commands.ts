@@ -6,9 +6,19 @@ import {
   isConnectorElement,
   type CanvasElement,
   type ConnectorEndpoint,
+  type ConnectorMarker,
+  type ConnectorRouting,
   type ElementStyle,
+  type ImageCrop,
 } from "../objects/types";
-import { elementToRecord, readElementFromYMap } from "./codec";
+import {
+  collaborativeTextField,
+  elementToRecord,
+  isYText,
+  readElementFromYMap,
+  replaceYText,
+  writeFieldToYMap,
+} from "./codec";
 import { ELEMENTS_MAP_KEY, META_MAP_KEY, DOCUMENT_SCHEMA_VERSION } from "./keys";
 import { compareByZ, zBetween } from "./ordering";
 import { LOCAL_ORIGIN } from "./origin";
@@ -61,7 +71,7 @@ export function lookupFromElements(elements: readonly CanvasElement[]): ElementL
 function writeNewElement(elements: ElementsYMap, element: CanvasElement): void {
   const ymap = new Y.Map<unknown>();
   for (const [key, value] of Object.entries(elementToRecord(element))) {
-    ymap.set(key, value);
+    writeFieldToYMap(ymap, key, value, element.type);
   }
   elements.set(element.id, ymap);
 }
@@ -126,6 +136,19 @@ export interface ElementPatch {
   end?: ConnectorEndpoint;
   startArrow?: boolean;
   endArrow?: boolean;
+  startMarker?: ConnectorMarker;
+  endMarker?: ConnectorMarker;
+  routing?: ConnectorRouting;
+  label?: string;
+  name?: string;
+  locked?: boolean;
+  hidden?: boolean;
+  /** Image source crop; `null` restores the full image. */
+  crop?: ImageCrop | null;
+  /** Group membership; `null` removes the element from its group. */
+  groupId?: string | null;
+  /** Parent frame id; `null` removes the element from its frame. */
+  frameId?: string | null;
 }
 
 function applyPatch(current: CanvasElement, patch: ElementPatch): CanvasElement {
@@ -134,12 +157,27 @@ function applyPatch(current: CanvasElement, patch: ElementPatch): CanvasElement 
     next.style = { ...current.style, ...patch.style };
   }
   if (patch.z !== undefined) next.z = patch.z;
+  if (patch.name !== undefined) next.name = patch.name;
+  if (patch.locked !== undefined) next.locked = patch.locked;
+  if (patch.hidden !== undefined) next.hidden = patch.hidden;
+  if (patch.groupId !== undefined) {
+    if (patch.groupId === null) delete next.groupId;
+    else next.groupId = patch.groupId;
+  }
+  if (patch.frameId !== undefined) {
+    if (patch.frameId === null) delete next.frameId;
+    else next.frameId = patch.frameId;
+  }
 
   if (isConnectorElement(current)) {
     if (patch.start !== undefined) next.start = patch.start;
     if (patch.end !== undefined) next.end = patch.end;
     if (patch.startArrow !== undefined) next.startArrow = patch.startArrow;
     if (patch.endArrow !== undefined) next.endArrow = patch.endArrow;
+    if (patch.startMarker !== undefined) next.startMarker = patch.startMarker;
+    if (patch.endMarker !== undefined) next.endMarker = patch.endMarker;
+    if (patch.routing !== undefined) next.routing = patch.routing;
+    if (patch.label !== undefined) next.label = patch.label;
   } else {
     if (patch.x !== undefined) next.x = patch.x;
     if (patch.y !== undefined) next.y = patch.y;
@@ -149,6 +187,10 @@ function applyPatch(current: CanvasElement, patch: ElementPatch): CanvasElement 
     if (patch.points !== undefined && current.type === "freehand") next.points = patch.points;
     if (patch.text !== undefined && (current.type === "text" || current.type === "sticky")) {
       next.text = patch.text;
+    }
+    if (patch.crop !== undefined && current.type === "image") {
+      if (patch.crop === null) delete next.crop;
+      else next.crop = patch.crop;
     }
   }
   return canvasElementSchema.parse(next);
@@ -168,19 +210,67 @@ export function patchElement(
   if (!isYMap(ymap)) return null;
   const current = readElementFromYMap(id, ymap);
   if (!current) return null;
-  const next = applyPatch(current, patch);
+
+  const textField = collaborativeTextField(current);
+  const rawTextPatch =
+    textField === "text"
+      ? patch.text
+      : textField === "label"
+        ? patch.label
+        : undefined;
+  const nextText = typeof rawTextPatch === "string" ? rawTextPatch : undefined;
+  const basePatch: ElementPatch =
+    textField && nextText !== undefined
+      ? { ...patch, [textField]: undefined }
+      : patch;
+  const next = applyPatch(current, basePatch);
+
+  const currentRecord = elementToRecord(current);
+  const nextRecord = elementToRecord(next);
   const changes: Array<[string, unknown]> = [];
-  for (const [key, value] of Object.entries(elementToRecord(next))) {
-    const previous = (current as unknown as Record<string, unknown>)[key];
-    if (JSON.stringify(previous) !== JSON.stringify(value)) {
+  for (const [key, value] of Object.entries(nextRecord)) {
+    if (key === textField) continue;
+    if (JSON.stringify(currentRecord[key]) !== JSON.stringify(value)) {
       changes.push([key, value]);
     }
   }
-  if (changes.length === 0) return current;
+  const deletions = Object.keys(currentRecord).filter(
+    (key) => key !== textField && !(key in nextRecord),
+  );
+
+  const currentText =
+    textField === "text"
+      ? current.type === "text" || current.type === "sticky"
+        ? current.text
+        : ""
+      : textField === "label" && current.type === "connector"
+        ? current.label ?? ""
+        : "";
+  const textChanged = textField !== null && nextText !== undefined && nextText !== currentText;
+  if (changes.length === 0 && deletions.length === 0 && !textChanged) return current;
+
+  const finalElement =
+    textField && nextText !== undefined
+      ? canvasElementSchema.parse({ ...next, [textField]: nextText })
+      : next;
+
   doc.transact(() => {
     for (const [key, value] of changes) ymap.set(key, value);
+    for (const key of deletions) ymap.delete(key);
+    if (textField && nextText !== undefined) {
+      const existing = ymap.get(textField);
+      let ytext: Y.Text;
+      if (isYText(existing)) {
+        ytext = existing;
+      } else {
+        // Legacy documents stored plain strings; promote on first edit.
+        ytext = new Y.Text(currentText);
+        ymap.set(textField, ytext);
+      }
+      replaceYText(ytext, nextText);
+    }
   }, origin);
-  return next;
+  return finalElement;
 }
 
 export function setElementStyle(

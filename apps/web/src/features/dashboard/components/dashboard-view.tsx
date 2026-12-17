@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  Archive,
   ChevronLeft,
   ChevronRight,
   FolderKanban,
@@ -10,9 +12,12 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Search,
   SquarePen,
+  Star,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { BoardDto, Page, Pagination, UserDto, WorkspaceDto } from "@forma/shared";
@@ -25,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Badge, Spinner } from "@/components/ui/primitives";
+import type { InitialBoardFilters } from "@/features/boards/server/filters";
 import { apiFetch, errorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { BoardCard } from "./board-card";
@@ -32,6 +38,7 @@ import {
   CreateBoardDialog,
   CreateWorkspaceDialog,
   DeleteDialog,
+  MoveBoardDialog,
   RenameDialog,
 } from "./dialogs";
 import { WorkspaceMembersDialog } from "./workspace-members-dialog";
@@ -44,6 +51,7 @@ type DialogState =
   | { type: "rename-workspace"; workspace: WorkspaceDto }
   | { type: "rename-board"; board: BoardDto }
   | { type: "delete-board"; board: BoardDto }
+  | { type: "move-board"; board: BoardDto }
   | { type: "delete-workspace"; workspace: WorkspaceDto }
   | { type: "workspace-members"; workspace: WorkspaceDto }
   | null;
@@ -53,53 +61,168 @@ export function DashboardView({
   workspaces,
   initialBoards,
   activeWorkspace,
+  initialFilters,
 }: {
   user: UserDto;
   workspaces: WorkspaceDto[];
   initialBoards: Page<BoardDto>;
   activeWorkspace: WorkspaceDto | null;
+  initialFilters: InitialBoardFilters;
 }) {
+  const router = useRouter();
   const [dialog, setDialog] = React.useState<DialogState>(null);
-  const [page, setPage] = React.useState(1);
-  const [fetched, setFetched] = React.useState<{
-    page: number;
-    boards: BoardDto[];
-    pagination: Pagination;
-  } | null>(null);
-  const [loadingPage, setLoadingPage] = React.useState(false);
+  const [fetched, setFetched] = React.useState<Page<BoardDto> | null>(null);
+  const [loadingBoards, setLoadingBoards] = React.useState(false);
+  const [queryInput, setQueryInput] = React.useState(initialFilters.query);
+  const [appliedQuery, setAppliedQuery] = React.useState(initialFilters.query);
+  const [sort, setSort] = React.useState<"recent" | "name" | "created">(initialFilters.sort);
+  const [showFavorites, setShowFavorites] = React.useState(initialFilters.favorites);
+  const [showArchived, setShowArchived] = React.useState(initialFilters.archived);
+  const mountedRef = React.useRef(false);
 
-  // A server refresh (after create/rename/delete) resets pagination to page 1.
+  const filtersActive =
+    appliedQuery.trim().length > 0 || sort !== "recent" || showFavorites || showArchived;
+
+  const display: Page<BoardDto> = fetched ?? initialBoards;
+  const boards = display.data;
+  const pagination: Pagination = display.pagination;
+
+  function syncUrl(
+    pageNumber: number,
+    values: {
+      query: string;
+      sort: "recent" | "name" | "created";
+      favorites: boolean;
+      archived: boolean;
+    },
+  ) {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams();
+    const query = values.query.trim();
+    if (query.length > 0) params.set("q", query);
+    if (values.sort !== "recent") params.set("sort", values.sort);
+    if (values.favorites) params.set("favorite", "true");
+    if (values.archived) params.set("archived", "true");
+    if (pageNumber > 1) params.set("page", String(pageNumber));
+    const qs = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${qs ? `?${qs}` : ""}`);
+  }
+
+  async function fetchBoards(
+    nextPage: number,
+    overrides: {
+      query?: string;
+      sort?: "recent" | "name" | "created";
+      favorites?: boolean;
+      archived?: boolean;
+    } = {},
+  ) {
+    const query = overrides.query ?? appliedQuery;
+    const nextSort = overrides.sort ?? sort;
+    const favorites = overrides.favorites ?? showFavorites;
+    const archived = overrides.archived ?? showArchived;
+    setLoadingBoards(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(nextPage),
+        limit: String(PAGE_LIMIT),
+        sort: nextSort,
+      });
+      if (activeWorkspace) params.set("workspaceId", activeWorkspace.id);
+      if (query.trim().length > 0) params.set("q", query.trim());
+      if (favorites) params.set("favorite", "true");
+      if (archived) params.set("archived", "true");
+      const result = await apiFetch<Page<BoardDto>>(`/api/boards?${params.toString()}`);
+      setFetched(result);
+      syncUrl(nextPage, { query, sort: nextSort, favorites, archived });
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not load boards."));
+    } finally {
+      setLoadingBoards(false);
+    }
+  }
+
+  async function refreshAfterMutation() {
+    if (filtersActive) await fetchBoards(1);
+    else router.refresh();
+  }
+
+  function clearFilters() {
+    setQueryInput("");
+    setAppliedQuery("");
+    setSort("recent");
+    setShowFavorites(false);
+    setShowArchived(false);
+    syncUrl(1, { query: "", sort: "recent", favorites: false, archived: false });
+    void fetchBoards(1, { query: "", sort: "recent", favorites: false, archived: false });
+  }
+
+  // A server refresh (after create/rename/delete/move) resets to page 1.
   React.useEffect(() => {
-    setPage(1);
-    setFetched(null);
-  }, [initialBoards]);
-
-  const usingFetched = fetched !== null && fetched.page === page && page !== 1;
-  const boards = usingFetched ? fetched.boards : initialBoards.data;
-  const pagination: Pagination = usingFetched
-    ? fetched.pagination
-    : initialBoards.pagination;
-  const currentPage = usingFetched ? page : 1;
-
-  async function goToPage(nextPage: number) {
-    if (loadingPage || nextPage === currentPage) return;
-    if (nextPage < 1 || nextPage > pagination.totalPages) return;
-    if (nextPage === 1) {
-      setPage(1);
-      setFetched(null);
+    if (!mountedRef.current) {
+      mountedRef.current = true;
       return;
     }
-    setLoadingPage(true);
+    if (filtersActive) {
+      void fetchBoards(1);
+    } else {
+      setFetched(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialBoards]);
+
+  async function goToPage(nextPage: number) {
+    if (loadingBoards) return;
+    if (nextPage === pagination.page) return;
+    if (nextPage < 1 || nextPage > pagination.totalPages) return;
+    if (nextPage === 1 && !filtersActive) {
+      setFetched(null);
+      syncUrl(1, {
+        query: appliedQuery,
+        sort,
+        favorites: showFavorites,
+        archived: showArchived,
+      });
+      return;
+    }
+    await fetchBoards(nextPage);
+  }
+
+  async function handleToggleFavorite(board: BoardDto) {
     try {
-      const params = new URLSearchParams({ page: String(nextPage), limit: String(PAGE_LIMIT) });
-      if (activeWorkspace) params.set("workspaceId", activeWorkspace.id);
-      const result = await apiFetch<Page<BoardDto>>(`/api/boards?${params.toString()}`);
-      setFetched({ page: nextPage, boards: result.data, pagination: result.pagination });
-      setPage(nextPage);
+      await apiFetch(`/api/boards/${board.id}/favorite`, {
+        method: board.isFavorite ? "DELETE" : "POST",
+      });
+      toast.success(board.isFavorite ? "Removed from favourites" : "Added to favourites");
+      if (showFavorites) await fetchBoards(1);
+      else router.refresh();
     } catch (error) {
-      toast.error(errorMessage(error, "Could not load that page of boards."));
-    } finally {
-      setLoadingPage(false);
+      toast.error(errorMessage(error, "Could not update favourites."));
+    }
+  }
+
+  async function handleDuplicate(board: BoardDto) {
+    try {
+      const response = await apiFetch<{ data: BoardDto }>(`/api/boards/${board.id}/duplicate`, {
+        method: "POST",
+      });
+      toast.success(`Created “${response.data.title}”`);
+      await refreshAfterMutation();
+    } catch (error) {
+      toast.error(errorMessage(error, "Could not duplicate the board."));
+    }
+  }
+
+  async function handleArchive(board: BoardDto) {
+    const archive = !board.archivedAt;
+    try {
+      await apiFetch(`/api/boards/${board.id}/archive`, {
+        method: archive ? "POST" : "DELETE",
+      });
+      toast.success(archive ? "Board archived" : "Board restored");
+      await refreshAfterMutation();
+    } catch (error) {
+      toast.error(errorMessage(error, archive ? "Could not archive the board." : "Could not restore the board."));
     }
   }
 
@@ -259,7 +382,78 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="mt-6">
+        <div className="mt-6 space-y-5">
+          {hasWorkspaces ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center" data-testid="board-filters">
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const nextQuery = queryInput.trim();
+                  setAppliedQuery(nextQuery);
+                  void fetchBoards(1, { query: nextQuery });
+                }}
+                className="relative min-w-0 flex-1"
+              >
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  value={queryInput}
+                  onChange={(event) => setQueryInput(event.target.value)}
+                  placeholder="Search boards by title…"
+                  aria-label="Search boards"
+                  data-testid="board-search-input"
+                  className="h-9 w-full rounded-md border border-input bg-card pl-8 pr-3 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
+                />
+              </form>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Sort boards"
+                  value={sort}
+                  onChange={(event) => {
+                    const nextSort = event.target.value as "recent" | "name" | "created";
+                    setSort(nextSort);
+                    void fetchBoards(1, { sort: nextSort });
+                  }}
+                  className="h-9 rounded-md border border-input bg-card px-2.5 text-sm shadow-xs focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
+                >
+                  <option value="recent">Recent activity</option>
+                  <option value="name">Name A–Z</option>
+                  <option value="created">Newest first</option>
+                </select>
+                <Button
+                  variant={showFavorites ? "default" : "outline"}
+                  size="sm"
+                  aria-pressed={showFavorites}
+                  data-testid="filter-favorites"
+                  onClick={() => {
+                    const next = !showFavorites;
+                    setShowFavorites(next);
+                    void fetchBoards(1, { favorites: next });
+                  }}
+                >
+                  <Star className={showFavorites ? "fill-current" : undefined} /> Favourites
+                </Button>
+                <Button
+                  variant={showArchived ? "default" : "outline"}
+                  size="sm"
+                  aria-pressed={showArchived}
+                  data-testid="filter-archived"
+                  onClick={() => {
+                    const next = !showArchived;
+                    setShowArchived(next);
+                    void fetchBoards(1, { archived: next });
+                  }}
+                >
+                  <Archive /> Archived
+                </Button>
+                {filtersActive ? (
+                  <Button variant="ghost" size="sm" onClick={clearFilters} data-testid="clear-filters">
+                    <X /> Clear
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
           {!hasWorkspaces ? (
             <EmptyState
               icon={<FolderKanban className="size-6" />}
@@ -272,33 +466,46 @@ export function DashboardView({
               }
             />
           ) : boards.length === 0 ? (
-            <EmptyState
-              icon={<SquarePen className="size-6" />}
-              title={activeWorkspace ? "No boards here yet" : "No boards yet"}
-              description={
-                activeWorkspace
-                  ? "Start with a blank canvas: shapes, sticky notes, connectors and freehand drawing are all a click away."
-                  : "Create a board in one of your workspaces, or ask a teammate to invite you to theirs."
-              }
-              action={
-                <Button
-                  onClick={() =>
-                    setDialog({
-                      type: "create-board",
-                      ...(activeWorkspace ? { workspaceId: activeWorkspace.id } : {}),
-                    })
-                  }
-                >
-                  <Plus /> New board
-                </Button>
-              }
-            />
+            filtersActive ? (
+              <EmptyState
+                icon={<Search className="size-6" />}
+                title={showArchived ? "No archived boards" : "No boards match these filters"}
+                description="Try a different search, or clear the filters to see all boards again."
+                action={
+                  <Button variant="outline" onClick={clearFilters} data-testid="empty-clear-filters">
+                    <X /> Clear filters
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={<SquarePen className="size-6" />}
+                title={activeWorkspace ? "No boards here yet" : "No boards yet"}
+                description={
+                  activeWorkspace
+                    ? "Start with a blank canvas or pick a template: shapes, sticky notes, connectors and freehand drawing are all a click away."
+                    : "Create a board in one of your workspaces, or ask a teammate to invite you to theirs."
+                }
+                action={
+                  <Button
+                    onClick={() =>
+                      setDialog({
+                        type: "create-board",
+                        ...(activeWorkspace ? { workspaceId: activeWorkspace.id } : {}),
+                      })
+                    }
+                  >
+                    <Plus /> New board
+                  </Button>
+                }
+              />
+            )
           ) : (
             <>
               <div
                 className={cn(
                   "grid gap-4 sm:grid-cols-2 xl:grid-cols-3",
-                  loadingPage && "pointer-events-none opacity-60",
+                  loadingBoards && "pointer-events-none opacity-60",
                 )}
                 data-testid="boards-grid"
               >
@@ -309,6 +516,10 @@ export function DashboardView({
                     canManage={board.role === "owner"}
                     onRename={(target) => setDialog({ type: "rename-board", board: target })}
                     onDelete={(target) => setDialog({ type: "delete-board", board: target })}
+                    onToggleFavorite={(target) => void handleToggleFavorite(target)}
+                    onDuplicate={(target) => void handleDuplicate(target)}
+                    onArchive={(target) => void handleArchive(target)}
+                    onMove={(target) => setDialog({ type: "move-board", board: target })}
                   />
                 ))}
               </div>
@@ -326,7 +537,7 @@ export function DashboardView({
                       variant="outline"
                       size="sm"
                       onClick={() => void goToPage(pagination.page - 1)}
-                      disabled={pagination.page <= 1 || loadingPage}
+                      disabled={pagination.page <= 1 || loadingBoards}
                     >
                       <ChevronLeft /> Previous
                     </Button>
@@ -334,9 +545,9 @@ export function DashboardView({
                       variant="outline"
                       size="sm"
                       onClick={() => void goToPage(pagination.page + 1)}
-                      disabled={pagination.page >= pagination.totalPages || loadingPage}
+                      disabled={pagination.page >= pagination.totalPages || loadingBoards}
                     >
-                      {loadingPage ? <Spinner /> : null} Next <ChevronRight />
+                      {loadingBoards ? <Spinner /> : null} Next <ChevronRight />
                     </Button>
                   </div>
                 </nav>
@@ -406,6 +617,16 @@ export function DashboardView({
           confirmLabel="Delete board"
           endpoint={`/api/boards/${dialog.board.id}`}
           successMessage="Board deleted"
+        />
+      ) : null}
+      {dialog?.type === "move-board" ? (
+        <MoveBoardDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDialog(null);
+          }}
+          board={dialog.board}
+          workspaces={workspaces}
         />
       ) : null}
       {dialog?.type === "delete-workspace" ? (

@@ -83,10 +83,12 @@ export async function call<P extends Record<string, string> = Record<string, str
 ): Promise<CallResult> {
   const headers: Record<string, string> = {};
   if (options.cookie) headers.cookie = options.cookie;
-  let body: string | undefined;
+  let body: string | FormData | undefined;
   if (options.rawBody !== undefined) {
     body = options.rawBody;
     headers["content-type"] = "application/json";
+  } else if (options.body instanceof FormData) {
+    body = options.body;
   } else if (options.body !== undefined) {
     body = JSON.stringify(options.body);
     headers["content-type"] = "application/json";

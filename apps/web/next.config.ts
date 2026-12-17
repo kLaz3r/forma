@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
     "@forma/db",
     "@forma/shared",
   ],
-  serverExternalPackages: ["pg", "konva"],
+  serverExternalPackages: ["pg", "konva", "sharp"],
 };
 
 export default nextConfig;

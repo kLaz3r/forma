@@ -5,16 +5,19 @@ import { createRoot } from "react-dom/client";
 import { Group, Layer, Rect, Stage } from "react-konva";
 import type Konva from "konva";
 import {
-  compareByZ,
   expandRect,
+  getCanvasPalette,
   getElementsBounds,
   lookupFromElements,
+  sortForRender,
   type CanvasElement,
+  type CanvasThemeName,
   type ElementLookup,
   type Rect as WorldRect,
 } from "@forma/canvas-core";
 import { slugify } from "@/lib/utils";
 import { ElementContent } from "../components/ElementContent";
+import { assetUrl, loadAssetImage } from "../lib/asset-image";
 import { boxNodeGeometry } from "../lib/node-transform";
 import { downloadUrl } from "./download";
 
@@ -28,6 +31,9 @@ function ExportStage({
   region,
   width,
   height,
+  theme,
+  sketch,
+  background,
   onStage,
 }: {
   elements: readonly CanvasElement[];
@@ -35,6 +41,9 @@ function ExportStage({
   region: WorldRect;
   width: number;
   height: number;
+  theme: CanvasThemeName;
+  sketch: boolean;
+  background: string;
   onStage: (stage: Konva.Stage) => void;
 }) {
   const stageRef = React.useRef<Konva.Stage>(null);
@@ -45,13 +54,13 @@ function ExportStage({
   return (
     <Stage ref={stageRef} width={width} height={height}>
       <Layer>
-        <Rect x={0} y={0} width={width} height={height} fill="#FFFFFF" />
+        <Rect x={0} y={0} width={width} height={height} fill={background} />
         <Group x={-region.x} y={-region.y}>
           {elements.map((element) => {
             if (element.type === "connector") {
               return (
                 <Group key={element.id} opacity={element.style.opacity}>
-                  <ElementContent element={element} lookup={lookup} />
+                  <ElementContent element={element} lookup={lookup} theme={theme} sketch={sketch} />
                 </Group>
               );
             }
@@ -66,7 +75,7 @@ function ExportStage({
                 rotation={geometry.rotation}
                 opacity={element.style.opacity}
               >
-                <ElementContent element={element} lookup={lookup} />
+                <ElementContent element={element} lookup={lookup} theme={theme} sketch={sketch} />
               </Group>
             );
           })}
@@ -90,8 +99,11 @@ export interface ExportResult {
 export async function exportBoardToPng(
   elements: readonly CanvasElement[],
   title: string,
+  theme: CanvasThemeName = "light",
+  sketch = false,
 ): Promise<ExportResult> {
-  const sorted = [...elements].sort(compareByZ);
+  const background = getCanvasPalette(theme).exportBackground;
+  const sorted = sortForRender(elements.filter((element) => !element.hidden));
   const lookup = lookupFromElements(sorted);
   const bounds = getElementsBounds(sorted, lookup);
   const region: WorldRect = bounds
@@ -99,6 +111,20 @@ export async function exportBoardToPng(
     : { x: 0, y: 0, width: EMPTY_EXPORT_SIZE.width, height: EMPTY_EXPORT_SIZE.height };
   const width = Math.max(1, Math.ceil(region.width));
   const height = Math.max(1, Math.ceil(region.height));
+
+  // Preload referenced images so the offscreen stage renders them synchronously.
+  await Promise.all(
+    sorted
+      .filter((element) => element.type === "image")
+      .map(async (element) => {
+        if (element.type !== "image") return;
+        try {
+          await loadAssetImage(assetUrl(element.assetId));
+        } catch {
+          // Placeholder is rendered when the image cannot be loaded.
+        }
+      }),
+  );
 
   const container = document.createElement("div");
   container.setAttribute("aria-hidden", "true");
@@ -124,6 +150,9 @@ export async function exportBoardToPng(
         region={region}
         width={width}
         height={height}
+        theme={theme}
+        sketch={sketch}
+        background={background}
         onStage={(stage) => resolveStage(stage)}
       />,
     );

@@ -114,6 +114,30 @@ describe("SVG export", () => {
     expect(svg).toContain("Empty board");
   });
 
+  it("applies element opacity consistently to shapes, text, stickies and freehand", () => {
+    const rect = createShapeElement("rectangle", {
+      id: "r",
+      x: 0,
+      y: 0,
+      z: "a1",
+      style: { opacity: 0.5 },
+    });
+    const text = createTextElement({ id: "t", x: 200, y: 0, z: "a2", text: "Faded", style: { opacity: 0.25 } });
+    const sticky = createStickyElement({ id: "s", x: 400, y: 0, z: "a3", text: "Half", style: { opacity: 0.75 } });
+    const freehand = createFreehandElement({
+      id: "f",
+      z: "a4",
+      points: [0, 300, 40, 320],
+      style: { opacity: 0.5 },
+    });
+    const svg = serializeSvg([rect, text, sticky, freehand]);
+    expect(svg).toContain('<g opacity="0.5"><rect ');
+    expect(svg).toContain('<g opacity="0.5"><path ');
+    expect(svg).toContain('<g opacity="0.25"><g><text ');
+    expect(svg).toContain('<g opacity="0.75"><g><rect ');
+    expect(svg.match(/opacity="/g)?.length).toBe(4);
+  });
+
   it("sorts elements back-to-front and applies rotation transforms", () => {
     const rotated = createShapeElement("rectangle", {
       id: "r",

@@ -7,6 +7,8 @@ import {
   inviteMemberSchema,
   listBoardsQuerySchema,
   registerSchema,
+  saveComponentSchema,
+  updateComponentSchema,
   workspaceNameSchema,
 } from "../src";
 
@@ -60,6 +62,22 @@ describe("shared validation schemas", () => {
         title: "Board",
       }).success,
     ).toBe(true);
+  });
+
+  it("validates reusable component input", () => {
+    const parsed = saveComponentSchema.parse({
+      name: "  Database icon ",
+      description: "  Cylinder with label ",
+      elements: [{ type: "rectangle" }],
+    });
+    expect(parsed).toEqual({
+      name: "Database icon",
+      description: "Cylinder with label",
+      elements: [{ type: "rectangle" }],
+    });
+    expect(saveComponentSchema.safeParse({ name: "", elements: [{}] }).success).toBe(false);
+    expect(saveComponentSchema.safeParse({ name: "Icon", elements: [] }).success).toBe(false);
+    expect(updateComponentSchema.parse({ description: null })).toEqual({ description: null });
   });
 
   it("applies pagination defaults and clamps limits", () => {

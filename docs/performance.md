@@ -60,8 +60,18 @@ profiled on this device because no Chromium binary is available on Termux.
   and rendered in a DOM overlay that does not touch the Konva scene.
 - Grid is one custom shape drawing dots with `fillRect` in screen space with
   zoom-adaptive spacing.
-- Connector nodes re-resolve endpoints when elements change (needed so they
+- Connector nodes re-resolve endpoints on element changes (needed so they
   follow attached shapes); this is O(1) per connector via the lookup cache.
+  Curved/elbow routes are sampled into 24-segment polylines once per render,
+  shared by Konva, PNG and SVG rendering.
+- Remote selection outlines subscribe to document elements only while remote
+  selections exist; the minimap recomputes bounds when the document changes
+  (`useDocElements`), so boards with many rapidly changing elements pay an
+  extra materialisation pass for it.
+- Image elements cache loaded `HTMLImageElement`s by asset URL. Uploads are
+  resized client-side to max 2048 px and compressed to WebP (GIF preserved)
+  before upload to keep storage/transfer low; PNG exports preload image assets
+  before rendering.
 
 ## What to profile next (browser)
 
@@ -70,21 +80,30 @@ profiled on this device because no Chromium binary is available on Termux.
 - Long-task traces during `fit content` and full document load in Chromium.
 - If needed: viewport culling for off-screen elements (currently all elements
   are mounted in Konva), shape caching for complex freehand strokes
-  (`perfectDrawEnabled` is already disabled where possible).
+  (`perfectDrawEnabled` is already disabled where possible), and lazy/throttled
+  minimap updates for very large boards.
+- Image-heavy boards: decode/memory cost of many large images, export
+  durations with embedded SVG data URIs, and upload throughput under network
+  throttling.
 - Persistence window: measure real save latency end-to-end with network
   throttling; consider an append-only update log to narrow the ≤ 1.5 s crash
   window.
 
 ## Other performance-related behaviour
 
-- **Dashboard:** server-rendered first page (9 boards) with SQL pagination
-  (limit ≤ 50) and indexes on `updated_at` / membership lookups.
+- **Dashboard:** server-rendered filtered/paginated page (9 boards) with SQL
+  search/sort/favourite/archive filters (limit ≤ 50) and indexes on
+  `updated_at` / membership / favourites lookups; board thumbnails are served
+  by an authenticated SVG preview endpoint with short private caching.
 - **Persistence:** debounced stores (1.5 s, max 8 s); failed stores stay in
   memory and are retried every 5 s; snapshots only every 25 versions or 5
-  minutes.
+  minutes, pruned in one batched delete; snapshot restores take the same
+  advisory lock as stores.
 - **WebSocket payloads:** Hocuspocus `websocketOptions.maxPayload` defaults to
   1.5 MB; awareness updates carry only cursor/selection/user fields and are
-  coalesced by the provider.
+  coalesced by the provider. Image bytes never travel through Yjs.
+- **Offline cache:** IndexedDB stores full Yjs state (no image bytes), bounded
+  to 50 boards / 20 MB with LRU eviction.
 - **Test coverage of scale:** `packages/canvas-core/tests/scaling.test.ts`
   builds 500 elements and exercises materialisation, bounds, marquee,
   connectors, move, z-order, cascade delete, SVG export, sync and undo.

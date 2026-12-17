@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { materializeElements, type CanvasElement } from "@forma/canvas-core";
 import { applyDocumentState } from "@forma/collaboration";
@@ -109,6 +109,9 @@ export async function restoreBoardSnapshot(
   const elements = decodeSnapshotElements(snapshot.state);
 
   await db.transaction(async (tx) => {
+    // Serialise against collaboration-server persistence writes so the safety
+    // snapshot captures a complete persisted state rather than racing a save.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${boardId}))`);
     const currentRows = await tx
       .select({ state: boardDocuments.state, version: boardDocuments.version })
       .from(boardDocuments)

@@ -7,6 +7,7 @@ import type { Awareness } from "y-protocols/awareness";
 
 export interface BoardRuntime {
   boardId: string;
+  boardTitle: string;
   doc: Y.Doc;
   history: LocalHistory;
   /** Set once the CollaborationProvider is created. */
@@ -15,6 +16,8 @@ export interface BoardRuntime {
   notifyLocalEdit: () => void;
   /** Publishes the local cursor in world coordinates (rAF-throttled). */
   publishCursor: (point: { x: number; y: number } | null) => void;
+  /** Forces an immediate sync retry after flushing local offline state. */
+  retryConnection?: () => void;
   destroy: () => void;
 }
 
@@ -26,4 +29,9 @@ export function useBoardRuntime(): BoardRuntime {
   const runtime = React.useContext(BoardRuntimeContext);
   if (!runtime) throw new Error("useBoardRuntime must be used inside a board workspace");
   return runtime;
+}
+
+/** Variant for components that are also rendered standalone in tests. */
+export function useOptionalBoardRuntime(): BoardRuntime | null {
+  return React.useContext(BoardRuntimeContext);
 }

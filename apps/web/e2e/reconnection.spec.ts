@@ -46,9 +46,11 @@ test("reconnection: a client that leaves and returns converges with changes made
     await editor.fill("While you were away");
     await editor.press("Escape");
     await expect(editor).toBeHidden();
+    await expect(pageA.getByTestId("tool-sticky")).toHaveAttribute("aria-pressed", "true");
     await waitForPersistedElements(boardId, (elements) =>
       elements.some((element) => element.type === "sticky" && element.text === "While you were away"),
     );
+    await pageA.getByTestId("tool-select").click();
 
     // B reconnects in a fresh tab (same signed-in session) and catches up from persistence.
     pageB = await contextB.newPage();

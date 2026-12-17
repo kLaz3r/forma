@@ -2,8 +2,15 @@
 
 import * as React from "react";
 import type * as Y from "yjs";
-import { getElementsMap, isYMap } from "@forma/canvas-core";
-import { useElementsIndex } from "../hooks/use-elements";
+import {
+  compareByZ,
+  elementIntersectsCullRect,
+  getElementsMap,
+  isYMap,
+  viewportCullRect,
+  type CanvasThemeName,
+} from "@forma/canvas-core";
+import { useElementsIndex, type DocSpatialIndex } from "../hooks/use-elements";
 import { useCanvasStore } from "../store";
 import {
   ConnectorNode,
@@ -17,6 +24,9 @@ export interface ElementsLayerProps {
   registerNode: RegisterNode;
   onPointerDown: ElementPointerHandler;
   onDoubleClick: ElementPointerHandler;
+  theme: CanvasThemeName;
+  sketch: boolean;
+  spatialIndexRef?: React.RefObject<DocSpatialIndex>;
 }
 
 /**
@@ -29,9 +39,17 @@ export const ElementsLayer = React.memo(function ElementsLayer({
   registerNode,
   onPointerDown,
   onDoubleClick,
+  theme,
+  sketch,
+  spatialIndexRef,
 }: ElementsLayerProps) {
-  const { ids, revision, lookup } = useElementsIndex(doc);
+  const { ids, revision, lookup } = useElementsIndex(doc, spatialIndexRef);
   const elementsMap = getElementsMap(doc);
+  const viewport = useCanvasStore((state) => state.viewport);
+  const stageSize = useCanvasStore((state) => state.stageSize);
+  const selection = useCanvasStore((state) => state.selection);
+  const editingId = useCanvasStore((state) => state.editingId);
+  const croppingId = useCanvasStore((state) => state.croppingId);
 
   // Keep selection / text editing consistent with remotely deleted elements.
   React.useEffect(() => {
@@ -53,9 +71,65 @@ export const ElementsLayer = React.memo(function ElementsLayer({
     state.bumpElementsVersion();
   }, [ids]);
 
+  const renderIds = React.useMemo(() => {
+    void revision;
+    const cullRect = viewportCullRect(viewport, stageSize);
+    const frames: string[] = [];
+    const rest: string[] = [];
+    const added = new Set<string>();
+    const add = (id: string) => {
+      if (added.has(id)) return;
+      const element = lookup(id);
+      if (!element) return;
+      added.add(id);
+      if (element.type === "frame") frames.push(id);
+      else rest.push(id);
+    };
+    for (const id of selection) add(id);
+    if (editingId) add(editingId);
+    if (croppingId) add(croppingId);
+
+    const spatial = spatialIndexRef?.current;
+    if (spatial && spatial.index.size > 0) {
+      for (const id of spatial.index.search(cullRect)) {
+        const element = lookup(id);
+        if (!element || element.hidden) continue;
+        add(id);
+      }
+    } else {
+      for (const id of ids) {
+        const element = lookup(id);
+        if (!element) continue;
+        if (element.hidden) continue;
+        if (!elementIntersectsCullRect(element, cullRect, lookup)) continue;
+        add(id);
+      }
+    }
+
+    const compare = (a: string, b: string) => {
+      const elementA = lookup(a);
+      const elementB = lookup(b);
+      if (!elementA || !elementB) return 0;
+      return compareByZ(elementA, elementB);
+    };
+    frames.sort(compare);
+    rest.sort(compare);
+    return [...frames, ...rest];
+  }, [
+    ids,
+    lookup,
+    revision,
+    viewport,
+    stageSize,
+    selection,
+    editingId,
+    croppingId,
+    spatialIndexRef,
+  ]);
+
   return (
     <>
-      {ids.map((id) => {
+      {renderIds.map((id) => {
         const ymap = elementsMap.get(id);
         if (!isYMap(ymap)) return null;
         const element = lookup(id);
@@ -70,6 +144,8 @@ export const ElementsLayer = React.memo(function ElementsLayer({
               registerNode={registerNode}
               onPointerDown={onPointerDown}
               onDoubleClick={onDoubleClick}
+              theme={theme}
+              sketch={sketch}
             />
           );
         }
@@ -82,6 +158,8 @@ export const ElementsLayer = React.memo(function ElementsLayer({
             registerNode={registerNode}
             onPointerDown={onPointerDown}
             onDoubleClick={onDoubleClick}
+            theme={theme}
+            sketch={sketch}
           />
         );
       })}

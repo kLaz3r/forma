@@ -8,6 +8,7 @@ import type {
 import { BOARD_ROLE_RANK } from "@forma/shared";
 import { ApiError } from "@/lib/server/api";
 import { requireBoardAccess } from "@/lib/server/board-access";
+import { notifyBoardAccessChanged } from "@/lib/server/collab-notify";
 
 interface MemberRow {
   userId: string;
@@ -169,6 +170,7 @@ export async function updateBoardMemberRole(
     });
   const row = updated[0];
   if (!row) throw new ApiError(404, "NOT_FOUND", "Board member not found.");
+  await notifyBoardAccessChanged(db, boardId);
   const userRows = await db
     .select({ name: users.name, email: users.email, avatarUrl: users.image })
     .from(users)
@@ -205,4 +207,5 @@ export async function removeBoardMember(
     .where(and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, targetUserId)))
     .returning({ id: boardMembers.id });
   if (deleted.length === 0) throw new ApiError(404, "NOT_FOUND", "Board member not found.");
+  await notifyBoardAccessChanged(db, boardId);
 }

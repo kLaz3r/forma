@@ -50,6 +50,27 @@ describe("awareness state helpers", () => {
       cursor: null,
       selection: [],
     });
+    expect(
+      parseAwarenessState({
+        user,
+        cursor: null,
+        selection: [],
+        textCursor: { elementId: "text-1", anchor: 2, head: 5 },
+      }),
+    ).toEqual({
+      user,
+      cursor: null,
+      selection: [],
+      textCursor: { elementId: "text-1", anchor: 2, head: 5 },
+    });
+    expect(
+      parseAwarenessState({
+        user,
+        cursor: null,
+        selection: [],
+        textCursor: { elementId: "", anchor: "no", head: -1 },
+      }),
+    ).toEqual({ user, cursor: null, selection: [] });
   });
 
   it("filters the local client and sorts presence entries", () => {

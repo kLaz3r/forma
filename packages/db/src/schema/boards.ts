@@ -2,6 +2,7 @@ import {
   index,
   pgEnum,
   pgTable,
+  primaryKey,
   timestamp,
   uniqueIndex,
   uuid,
@@ -24,6 +25,7 @@ export const boards = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     title: varchar("title", { length: 80 }).notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -50,5 +52,42 @@ export const boardMembers = pgTable(
   (table) => [
     uniqueIndex("board_members_board_user_unique").on(table.boardId, table.userId),
     index("board_members_user_id_idx").on(table.userId),
+  ],
+);
+
+/** Shareable invite links that grant editor or viewer access to a board. */
+export const boardInviteLinks = pgTable(
+  "board_invite_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    boardId: uuid("board_id")
+      .notNull()
+      .references(() => boards.id, { onDelete: "cascade" }),
+    token: varchar("token", { length: 64 }).notNull().unique(),
+    role: boardRoleEnum("role").notNull().default("editor"),
+    createdBy: varchar("created_by", { length: 256 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("board_invite_links_board_id_idx").on(table.boardId)],
+);
+
+/** Per-user starred boards shown first/filterable on the dashboard. */
+export const boardFavorites = pgTable(
+  "board_favorites",
+  {
+    boardId: uuid("board_id")
+      .notNull()
+      .references(() => boards.id, { onDelete: "cascade" }),
+    userId: varchar("user_id", { length: 256 })
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.boardId, table.userId] }),
+    index("board_favorites_user_id_idx").on(table.userId),
   ],
 );

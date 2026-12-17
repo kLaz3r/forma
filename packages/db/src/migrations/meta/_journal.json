@@ -15,6 +15,41 @@
       "when": 1797508021169,
       "tag": "0001_chunky_wolf_cub",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797528611755,
+      "tag": "0002_needy_apocalypse",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797528765062,
+      "tag": "0003_lonely_northstar",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797532033685,
+      "tag": "0004_mixed_gravity",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797534182607,
+      "tag": "0005_unusual_inhumans",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797535608309,
+      "tag": "0006_cooing_revanche",
+      "breakpoints": true
     }
   ]
 }

@@ -30,7 +30,10 @@ describe("migrations on a clean database", () => {
     `);
     expect(tables.rows.map((row) => row.table_name)).toEqual([
       "accounts",
+      "assets",
       "board_documents",
+      "board_favorites",
+      "board_invite_links",
       "board_members",
       "board_snapshots",
       "boards",

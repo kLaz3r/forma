@@ -25,7 +25,8 @@ test("user workflow: register, create workspace and board, add objects, refresh 
   await page.getByTestId("tool-rectangle").click();
   await clickCanvas(page, 320, 220);
   await expect(page.getByTestId("context-toolbar")).toBeVisible();
-  await expect(page.getByTestId("tool-select")).toHaveAttribute("aria-pressed", "true");
+  // The picked tool stays active after drawing so multiple shapes can be added.
+  await expect(page.getByTestId("tool-rectangle")).toHaveAttribute("aria-pressed", "true");
 
   // 2. Sticky note with text
   await page.getByTestId("tool-sticky").click();
@@ -51,6 +52,7 @@ test("user workflow: register, create workspace and board, add objects, refresh 
   await expect(page.getByTestId("context-toolbar")).toBeVisible();
 
   // 5. Move the sticky note with the select tool
+  await page.getByTestId("tool-select").click();
   await clickCanvas(page, 670, 300);
   await dragOnCanvas(page, { x: 670, y: 300 }, { x: 700, y: 330 });
 

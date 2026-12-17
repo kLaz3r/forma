@@ -2,7 +2,11 @@ import * as Y from "yjs";
 
 const DB_NAME = "forma-board-cache";
 const STORE_NAME = "boards";
-const DB_VERSION = 1;
+const META_STORE = "meta";
+const DB_VERSION = 2;
+/** Upper bounds for the local offline cache; least-recently-written boards are evicted. */
+const MAX_CACHED_BOARDS = 50;
+const MAX_CACHE_BYTES = 20 * 1024 * 1024;
 
 /**
  * Origin used when applying a cached copy from IndexedDB onto the live Yjs
@@ -44,6 +48,7 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
+      if (!db.objectStoreNames.contains(META_STORE)) db.createObjectStore(META_STORE);
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("Could not open board cache"));
@@ -73,22 +78,92 @@ async function idbGet(key: string): Promise<Uint8Array | null> {
 async function idbSet(key: string, value: Uint8Array): Promise<void> {
   const db = await getDatabase();
   await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, "readwrite");
+    const transaction = db.transaction([STORE_NAME, META_STORE], "readwrite");
     // Store a standalone copy so later document mutations cannot affect it.
     transaction.objectStore(STORE_NAME).put(value.slice(), key);
+    transaction.objectStore(META_STORE).put({ updatedAt: Date.now(), size: value.byteLength }, key);
     transaction.oncomplete = () => resolve();
     transaction.onerror = () =>
       reject(transaction.error ?? new Error("Could not write cached board"));
     transaction.onabort = () =>
       reject(transaction.error ?? new Error("Could not write cached board"));
   });
+  try {
+    await idbPrune();
+  } catch {
+    // Eviction is best-effort; the write already succeeded.
+  }
+}
+
+interface CacheMeta {
+  updatedAt: number;
+  size: number;
+}
+
+async function idbPrune(): Promise<void> {
+  const db = await getDatabase();
+  const entries = await new Promise<Array<{ key: IDBValidKey; meta: CacheMeta }>>(
+    (resolve, reject) => {
+      const transaction = db.transaction(META_STORE, "readonly");
+      const store = transaction.objectStore(META_STORE);
+      const keysRequest = store.getAllKeys();
+      const valuesRequest = store.getAll();
+      let keys: IDBValidKey[] | null = null;
+      let values: unknown[] | null = null;
+      const finish = () => {
+        if (!keys || !values) return;
+        const result: Array<{ key: IDBValidKey; meta: CacheMeta }> = [];
+        for (let index = 0; index < keys.length; index += 1) {
+          const raw = values[index] as Partial<CacheMeta> | undefined;
+          result.push({
+            key: keys[index] as IDBValidKey,
+            meta: {
+              updatedAt: typeof raw?.updatedAt === "number" ? raw.updatedAt : 0,
+              size: typeof raw?.size === "number" ? raw.size : 0,
+            },
+          });
+        }
+        resolve(result);
+      };
+      keysRequest.onsuccess = () => {
+        keys = keysRequest.result;
+        finish();
+      };
+      valuesRequest.onsuccess = () => {
+        values = valuesRequest.result;
+        finish();
+      };
+      transaction.onerror = () => reject(transaction.error ?? new Error("Could not read cache metadata"));
+    },
+  );
+  entries.sort((a, b) => b.meta.updatedAt - a.meta.updatedAt);
+  let totalBytes = 0;
+  const stale: IDBValidKey[] = [];
+  entries.forEach((entry, index) => {
+    totalBytes += entry.meta.size;
+    if (index >= MAX_CACHED_BOARDS || totalBytes > MAX_CACHE_BYTES) stale.push(entry.key);
+  });
+  if (stale.length === 0) return;
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction([STORE_NAME, META_STORE], "readwrite");
+    const boardsStore = transaction.objectStore(STORE_NAME);
+    const metaStore = transaction.objectStore(META_STORE);
+    for (const key of stale) {
+      boardsStore.delete(key);
+      metaStore.delete(key);
+    }
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error ?? new Error("Could not prune board cache"));
+    transaction.onabort = () => reject(transaction.error ?? new Error("Could not prune board cache"));
+  });
 }
 
 async function idbDelete(key: string): Promise<void> {
   const db = await getDatabase();
   await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, "readwrite");
+    const transaction = db.transaction([STORE_NAME, META_STORE], "readwrite");
     transaction.objectStore(STORE_NAME).delete(key);
+    transaction.objectStore(META_STORE).delete(key);
     transaction.oncomplete = () => resolve();
     transaction.onerror = () =>
       reject(transaction.error ?? new Error("Could not delete cached board"));
@@ -100,8 +175,9 @@ async function idbDelete(key: string): Promise<void> {
 async function idbClear(): Promise<void> {
   const db = await getDatabase();
   await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, "readwrite");
+    const transaction = db.transaction([STORE_NAME, META_STORE], "readwrite");
     transaction.objectStore(STORE_NAME).clear();
+    transaction.objectStore(META_STORE).clear();
     transaction.oncomplete = () => resolve();
     transaction.onerror = () =>
       reject(transaction.error ?? new Error("Could not clear board cache"));

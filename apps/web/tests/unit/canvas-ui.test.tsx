@@ -25,6 +25,7 @@ describe("ToolPalette", () => {
     expect(screen.queryByTestId("tool-rectangle")).not.toBeInTheDocument();
     expect(screen.queryByTestId("tool-sticky")).not.toBeInTheDocument();
     expect(screen.queryByTestId("tool-pen")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("tool-image")).not.toBeInTheDocument();
   });
 
   it("lets editors pick drawing tools and reflects the active tool", async () => {
@@ -33,6 +34,7 @@ describe("ToolPalette", () => {
     renderWithProviders(<ToolPalette />);
 
     expect(screen.getByTestId("tool-select")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("tool-image")).toBeInTheDocument();
     await user.click(screen.getByTestId("tool-rectangle"));
     expect(useCanvasStore.getState().tool).toBe("rectangle");
     expect(screen.getByTestId("tool-rectangle")).toHaveAttribute("aria-pressed", "true");

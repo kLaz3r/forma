@@ -45,3 +45,15 @@ export function compareByZ(
   if (byZ !== 0) return byZ;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
+
+/** Frames render behind their contents; everything else follows z-order. */
+export function sortForRender<
+  T extends { id: string; z: string; type: string },
+>(elements: readonly T[]): T[] {
+  return [...elements].sort((a, b) => {
+    const aFrame = a.type === "frame" ? 0 : 1;
+    const bFrame = b.type === "frame" ? 0 : 1;
+    if (aFrame !== bFrame) return aFrame - bFrame;
+    return compareByZ(a, b);
+  });
+}

@@ -34,6 +34,14 @@ export function preparePaste(
 ): CanvasElement[] {
   const idMap = new Map<string, string>();
   for (const element of clipboard) idMap.set(element.id, options.newId(element.id));
+  const groupIdMap = new Map<string, string>();
+  const remapGroupId = (groupId: string): string => {
+    const existing = groupIdMap.get(groupId);
+    if (existing) return existing;
+    const mapped = options.newId(`group:${groupId}`);
+    groupIdMap.set(groupId, mapped);
+    return mapped;
+  };
 
   const remapEndpoint = (endpoint: ConnectorEndpoint): ConnectorEndpoint => {
     if (endpoint.elementId) {
@@ -55,21 +63,26 @@ export function preparePaste(
     const z = options.zKeys[index];
     if (!z) throw new Error("preparePaste requires one z key per element.");
     const style = { ...element.style };
+    const groupId = element.groupId ? remapGroupId(element.groupId) : undefined;
+    const mappedFrameId = element.frameId ? idMap.get(element.frameId) : undefined;
+    const next = {
+      ...element,
+      id,
+      z,
+      style,
+      ...(groupId ? { groupId } : {}),
+      ...(mappedFrameId ? { frameId: mappedFrameId } : {}),
+    };
+    if (!mappedFrameId) delete next.frameId;
     if (isConnectorElement(element)) {
       return {
-        ...element,
-        id,
-        z,
-        style,
+        ...next,
         start: remapEndpoint(element.start),
         end: remapEndpoint(element.end),
       };
     }
     return {
-      ...element,
-      id,
-      z,
-      style,
+      ...next,
       x: element.x + options.offset,
       y: element.y + options.offset,
     };

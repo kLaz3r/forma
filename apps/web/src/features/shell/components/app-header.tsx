@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LayoutDashboard, LogOut } from "lucide-react";
+import { LayoutDashboard, LogOut, Settings } from "lucide-react";
 import { toast } from "sonner";
 import type { UserDto } from "@forma/shared";
 import {
@@ -13,7 +13,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, FormaWordmark } from "@/components/ui/primitives";
+import { CommandPaletteButton } from "@/features/command-palette/command-palette";
 import { signOut } from "@/lib/auth-client";
 
 export function UserMenu({ user }: { user: UserDto }) {
@@ -51,6 +53,11 @@ export function UserMenu({ user }: { user: UserDto }) {
             <LayoutDashboard /> Dashboard
           </Link>
         </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/settings">
+            <Settings /> Settings
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => void handleSignOut()}>
           <LogOut /> Sign out
@@ -71,7 +78,11 @@ export function AppHeader({ user }: { user: UserDto }) {
         >
           <FormaWordmark />
         </Link>
-        <UserMenu user={user} />
+        <div className="flex items-center gap-2">
+          <CommandPaletteButton />
+          <ThemeToggle />
+          <UserMenu user={user} />
+        </div>
       </div>
     </header>
   );

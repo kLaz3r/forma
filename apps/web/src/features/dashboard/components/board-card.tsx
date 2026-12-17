@@ -1,7 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { Crown, MoreHorizontal, Pencil, SquarePen, Trash2, Users } from "lucide-react";
+import {
+  Archive,
+  CopyPlus,
+  Crown,
+  FolderKanban,
+  MoreHorizontal,
+  Pencil,
+  RotateCcw,
+  SquarePen,
+  Star,
+  Trash2,
+  Users,
+} from "lucide-react";
 import type { BoardDto } from "@forma/shared";
 import { Badge } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
@@ -84,11 +96,19 @@ export function BoardCard({
   canManage,
   onRename,
   onDelete,
+  onToggleFavorite,
+  onDuplicate,
+  onArchive,
+  onMove,
 }: {
   board: BoardDto;
   canManage: boolean;
   onRename: (board: BoardDto) => void;
   onDelete: (board: BoardDto) => void;
+  onToggleFavorite: (board: BoardDto) => void;
+  onDuplicate: (board: BoardDto) => void;
+  onArchive: (board: BoardDto) => void;
+  onMove: (board: BoardDto) => void;
 }) {
   return (
     <div
@@ -97,10 +117,22 @@ export function BoardCard({
     >
       <Link
         href={`/boards/${board.id}`}
-        className="block outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="relative block outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         aria-label={`Open board ${board.title}`}
       >
         <BoardPreview boardId={board.id} className="h-28" />
+        {/* Real document preview; falls back to the decorative thumbnail on error. */}
+        <img
+          src={`/api/boards/${board.id}/preview`}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          data-testid="board-preview-image"
+          className="absolute inset-0 h-28 w-full bg-white object-contain"
+          onError={(event) => {
+            event.currentTarget.style.display = "none";
+          }}
+        />
       </Link>
       <div className="flex flex-1 flex-col gap-2 p-4">
         <div className="flex items-start justify-between gap-2">
@@ -132,12 +164,24 @@ export function BoardCard({
                   </Link>
                 </DropdownMenuItem>
                 {board.role !== "viewer" ? (
-                  <DropdownMenuItem onSelect={() => onRename(board)}>
-                    <Pencil /> Rename
-                  </DropdownMenuItem>
+                  <>
+                    <DropdownMenuItem onSelect={() => onRename(board)}>
+                      <Pencil /> Rename
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => onDuplicate(board)}>
+                      <CopyPlus /> Duplicate
+                    </DropdownMenuItem>
+                  </>
                 ) : null}
                 {canManage ? (
                   <>
+                    <DropdownMenuItem onSelect={() => onMove(board)}>
+                      <FolderKanban /> Move to workspace…
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => onArchive(board)}>
+                      {board.archivedAt ? <RotateCcw /> : <Archive />}
+                      {board.archivedAt ? "Restore from archive" : "Archive"}
+                    </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onSelect={() => onDelete(board)}>
                       <Trash2 /> Delete
@@ -149,7 +193,25 @@ export function BoardCard({
           ) : null}
         </div>
         <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-          <RoleBadge role={board.role} />
+          <div className="flex items-center gap-1.5">
+            <RoleBadge role={board.role} />
+            <button
+              type="button"
+              aria-label={board.isFavorite ? `Remove ${board.title} from favourites` : `Add ${board.title} to favourites`}
+              aria-pressed={board.isFavorite}
+              title={board.isFavorite ? "Remove from favourites" : "Add to favourites"}
+              data-testid="board-favorite-button"
+              onClick={() => onToggleFavorite(board)}
+              className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground"
+            >
+              <Star
+                className={
+                  board.isFavorite ? "size-3.5 fill-amber-400 text-amber-500" : "size-3.5"
+                }
+              />
+            </button>
+            {board.archivedAt ? <Badge variant="neutral">Archived</Badge> : null}
+          </div>
           <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
             <span className="inline-flex items-center gap-1" title={`${board.memberCount} member${board.memberCount === 1 ? "" : "s"}`}>
               <Users className="size-3" /> {board.memberCount}

@@ -12,7 +12,10 @@ import {
   History,
   Image as ImageIcon,
   Lock,
+  Redo2,
   Share2,
+  TriangleAlert,
+  Undo2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { materializeElements } from "@forma/canvas-core";
@@ -24,6 +27,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { useTheme } from "@/components/theme-provider";
+import { CommandPaletteButton } from "@/features/command-palette/command-palette";
 import { Avatar, Spinner } from "@/components/ui/primitives";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { UserMenu } from "@/features/shell/components/app-header";
@@ -129,51 +135,132 @@ function SaveStatus() {
   const saveState = useCanvasStore((state) => state.saveState);
   const scope = useCanvasStore((state) => state.scope);
   const version = useCanvasStore((state) => state.persistedVersion);
+  const unsyncedChanges = useCanvasStore((state) => state.unsyncedChanges);
+  const lastSyncedAt = useCanvasStore((state) => state.lastSyncedAt);
+  const syncError = useCanvasStore((state) => state.syncError);
+  const offlineStorageError = useCanvasStore((state) => state.offlineStorageError);
+
+  const offline = status === "disconnected" || saveState === "offline";
+  const failed =
+    Boolean(syncError) &&
+    !(syncError ?? "").includes("Reconnecting") ||
+    saveState === "error" ||
+    Boolean(offlineStorageError);
 
   let icon: React.ReactNode;
   let label: string;
   let tone: string;
   let testId = "save-status";
+  let syncState = "saved";
+  const countSuffix =
+    unsyncedChanges > 0
+      ? ` · ${unsyncedChanges} unsynced change${unsyncedChanges === 1 ? "" : "s"}`
+      : "";
 
-  if (scope === "readonly") {
+  if (scope === "readonly" && !offline && !failed) {
     icon = <Lock className="size-3.5" />;
     label = "View only";
     tone = "text-muted-foreground";
     testId = "view-only-status";
-  } else if (status === "disconnected") {
+    syncState = "view-only";
+  } else if (failed && !offline) {
+    icon = <TriangleAlert className="size-3.5" />;
+    label = `Sync failed${countSuffix}`;
+    tone = "text-destructive";
+    syncState = "error";
+  } else if (offline) {
     icon = <CloudOff className="size-3.5" />;
-    label = "Offline. Reconnecting…";
+    label = unsyncedChanges > 0 ? `Offline${countSuffix}` : "Offline";
     tone = "text-warning";
+    syncState = "offline";
   } else if (status === "connecting" || !synced) {
     icon = <Spinner className="size-3.5" />;
-    label = "Connecting…";
+    label = unsyncedChanges > 0 ? `Connecting${countSuffix}` : "Connecting…";
     tone = "text-muted-foreground";
-  } else if (saveState === "saving") {
+    syncState = "connecting";
+  } else if (saveState === "saving" || unsyncedChanges > 0) {
     icon = <Spinner className="size-3.5" />;
-    label = "Saving…";
+    label =
+      unsyncedChanges > 0
+        ? `Saving ${unsyncedChanges} unsynced change${unsyncedChanges === 1 ? "" : "s"}…`
+        : "Saving…";
     tone = "text-muted-foreground";
-  } else if (saveState === "offline") {
-    icon = <CloudOff className="size-3.5" />;
-    label = "Offline";
-    tone = "text-warning";
+    syncState = "saving";
   } else {
     icon = <Check className="size-3.5" />;
     label = "Saved";
     tone = "text-success";
   }
 
+  const titleParts = [
+    version ? `Last persisted version: ${version}` : "Changes are saved automatically",
+    lastSyncedAt
+      ? `Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}`
+      : null,
+    unsyncedChanges > 0
+      ? `${unsyncedChanges} unsynced change${unsyncedChanges === 1 ? "" : "s"}`
+      : null,
+    syncError,
+    offlineStorageError,
+  ].filter((part): part is string => Boolean(part));
+
   return (
     <span
       data-testid={testId}
-      title={version ? `Last persisted version: ${version}` : "Changes are saved automatically"}
+      data-sync-state={syncState}
+      title={titleParts.join(" · ")}
       className={cn(
-        "hidden items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs font-medium sm:inline-flex",
+        "inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2 py-1 text-[11px] font-medium sm:px-2.5 sm:text-xs",
         tone,
       )}
     >
       {icon}
-      {label}
+      <span className="max-w-[10rem] truncate sm:max-w-none">{label}</span>
     </span>
+  );
+}
+
+function HistoryControls() {
+  const runtime = useBoardRuntime();
+  const canUndo = useCanvasStore((state) => state.canUndo);
+  const canRedo = useCanvasStore((state) => state.canRedo);
+  const canEdit = useCanvasStore((state) => state.canEdit);
+
+  return (
+    <div className="hidden items-center gap-0.5 sm:flex">
+      <SimpleTooltip label="Undo (Ctrl/⌘ Z)">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Undo"
+          data-testid="undo-button"
+          disabled={!canEdit || !canUndo}
+          className="text-muted-foreground"
+          onClick={() => {
+            runtime.history.undo();
+            runtime.notifyLocalEdit();
+          }}
+        >
+          <Undo2 />
+        </Button>
+      </SimpleTooltip>
+      <SimpleTooltip label="Redo (Ctrl/⌘ Shift Z)">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Redo"
+          data-testid="redo-button"
+          disabled={!canEdit || !canRedo}
+          className="text-muted-foreground"
+          onClick={() => {
+            runtime.history.redo();
+            runtime.notifyLocalEdit();
+          }}
+        >
+          <Redo2 />
+        </Button>
+      </SimpleTooltip>
+    </div>
   );
 }
 
@@ -218,19 +305,21 @@ function PresenceAvatars() {
 
 function ExportMenu({ board }: { board: BoardDto }) {
   const runtime = useBoardRuntime();
+  const { theme } = useTheme();
+  const sketchRendering = useCanvasStore((state) => state.sketchRendering);
   const [busy, setBusy] = React.useState<"png" | "svg" | null>(null);
 
   const handleExport = async (kind: "png" | "svg") => {
     if (busy) return;
     setBusy(kind);
-    const elements = materializeElements(runtime.doc);
+    const elements = materializeElements(runtime.doc).filter((element) => !element.hidden);
     try {
       if (kind === "png") {
         const { exportBoardToPng } = await import("../export/export-png");
-        await exportBoardToPng(elements, board.title);
+        await exportBoardToPng(elements, board.title, theme, sketchRendering);
       } else {
         const { exportBoardToSvg } = await import("../export/export-svg");
-        exportBoardToSvg(elements, board.title);
+        await exportBoardToSvg(elements, board.title, theme, sketchRendering);
       }
       toast.success(
         elements.length === 0
@@ -297,6 +386,7 @@ export function TopBar({ board, user }: { board: BoardDto; user: UserDto }) {
       </div>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-2.5">
+        <HistoryControls />
         <SaveStatus />
         <PresenceAvatars />
         <Button
@@ -319,6 +409,8 @@ export function TopBar({ board, user }: { board: BoardDto; user: UserDto }) {
           <span className="hidden sm:inline">Share</span>
         </Button>
         <ExportMenu board={board} />
+        <CommandPaletteButton className="hidden sm:inline-flex" />
+        <ThemeToggle />
         <UserMenu user={userDto} />
       </div>
 

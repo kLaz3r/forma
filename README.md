@@ -17,10 +17,11 @@ Built as a focused full-stack project: **Next.js 16 + React 19 + TypeScript
 
 - **Infinite canvas engine** (`packages/canvas-core`, pure TypeScript):
   world/screen coordinates, cursor-centred zoom (10%-400%), pan, reset,
-  fit-to-content; rectangle, ellipse, diamond, text, sticky note, connector and
-  freehand elements; selection, multi-select marquee, move, resize, rotate
-  (shapes/stickies), text editing, colours, stroke width/style, font size,
-  stacking order, duplicate, copy/paste, undo/redo.
+  fit-to-content; rectangle, ellipse, diamond, text, sticky note, connector,
+  freehand and image elements; selection, multi-select marquee, move, resize,
+  rotate (shapes/stickies/images), text editing, colours, stroke width/style,
+  font size/weight/style/alignment, connector routing (straight/elbow/curved)
+  and labels, stacking order, duplicate, copy/cut/paste, undo/redo.
 - **Real-time collaboration**: Yjs CRDT document per board, Hocuspocus
   WebSocket server, live cursors and presence via awareness, save
   acknowledgements, connection status, automatic reconnect, access revocation
@@ -28,29 +29,49 @@ Built as a focused full-stack project: **Next.js 16 + React 19 + TypeScript
 - **Security**: Better Auth sessions validated server-side, explicit board
   membership with owner/editor/viewer roles, short-lived board-scoped tokens
   for WebSockets, server-side role checks at connect and periodically while
-  connected, read-only connections blocked from sending document updates,
-  Zod validation on every API input, consistent error envelopes, rate limits,
-  no secrets in the repo.
+  connected, immediate access invalidation via Postgres notifications,
+  read-only connections blocked from sending document updates, Zod validation
+  on every API input, consistent error envelopes, rate limits, validated/private
+  image assets, no secrets in the repo.
 - **Reliable persistence and version history**: debounced full-state Yjs
   persistence with a transaction-scoped advisory lock, **merge-before-write**
   (no lost updates across writers), version counter, snapshots with retention,
   retry of failed stores, save acks. Snapshots are browsable and restorable
-  from the board's **History** dialog (with a safety snapshot saved first);
-  restores apply as one undoable CRDT transaction so every collaborator
-  converges.
+  from the board's **History** dialog (with visual SVG previews and a safety
+  snapshot saved first); restores apply as one undoable CRDT transaction so
+  every collaborator converges.
 - **Offline resilience**: the latest board document is cached in IndexedDB
-  per user (debounced writes, flushed on tab hide/unload), so reloading
-  offline shows the last known board and offline edits sync back on reconnect.
-  The cache is cleared on sign-out and when access is revoked.
+  per user (debounced writes, flushed on tab hide/unload, bounded LRU eviction
+  at 50 boards / 20 MB), so reloading offline shows the last known board and
+  offline edits sync back on reconnect. The cache is cleared on sign-out and
+  when access is revoked.
 - **Export**: PNG rendered offscreen from the same Konva components (content
-  bounds + padding, no UI, works for empty boards) and vector SVG covering all
-  element types.
+  bounds + padding, no UI, works for empty boards, preloads images) and vector
+  SVG covering all element types (images embedded as data URIs).
 - **Polished UI**: landing page, auth screens with graceful error states,
   dashboard with workspace navigation, board grid, pagination, create/rename/
   delete dialogs, empty states, workspace member management dialog, share
   dialog, version history dialog, tool palette, contextual style toolbar, zoom
   controls, read-only experience, route-level error boundaries and loading
   skeletons, responsive layout down to tablet widths.
+- **Canvas productivity**: layers panel (rename/lock/hide), align and
+  distribute, smart alignment guides, snap-to-grid, Shift-constrained drawing
+  and resizing, board search (Ctrl/⌘ F), right-click context menu, touch pinch
+  zoom/two-finger pan, trackpad panning with Ctrl/⌘+wheel zoom, sticky tool
+  selection after drawing (Esc or V returns to Select), contextual text
+  colour/opacity/connector-arrow controls, remote selection outlines and visual
+  snapshot previews. Connectors support straight/elbow/curved routing and
+  labels; text supports bold, italic, underline and alignment.
+- **Images**: upload via the toolbar, drag-and-drop or paste. Files are
+  downscaled/compressed in the browser, validated with `sharp` on the server and
+  stored as private assets — Vercel Blob on Vercel (`BLOB_READ_WRITE_TOKEN`) or
+  local disk in development. Elements store only an `assetId` + geometry; image
+  bytes never enter Yjs. PNG and standalone SVG exports embed the images.
+- **Dashboard and sharing**: board templates (brainstorm, kanban, retro,
+  flowchart), real SVG board thumbnails, URL-synced search/sort/favourites/
+  archive filters, pagination, duplicate boards, move boards between
+  workspaces, shareable invite links, account settings (profile and password)
+  and version-history previews.
 
 ## Repository layout
 
@@ -59,11 +80,11 @@ forma/
 ├── apps/
 │   ├── web/                  Next.js app (UI + REST API + Better Auth)
 │   │   ├── src/
-│   │   │   ├── app/          routes: landing, auth, dashboard, workspace, board, /api/*
+│   │   │   ├── app/          routes: landing, auth, dashboard, workspace, board, settings, invite, /api/*
 │   │   │   ├── components/   design system (Button, Dialog, Dropdown, Tooltip, Avatar…)
-│   │   │   ├── features/     auth, shell, dashboard, access, canvas
+│   │   │   ├── features/     auth, shell, dashboard, access, canvas, boards, members, settings, workspaces
 │   │   │   ├── hooks/
-│   │   │   └── lib/          API client, server auth/db/guard/rate-limit helpers
+│   │   │   └── lib/          API client, board cache, asset storage, server auth/db/guard/rate-limit/notify helpers
 │   │   ├── e2e/              Playwright specs (+ Postgres persistence assertions)
 │   │   └── tests/            Vitest unit (RTL) and integration suites
 │   │
@@ -121,7 +142,9 @@ pnpm dev
 
 Open <http://localhost:3000>, create an account, create a workspace and a
 board, and start drawing. Open the board in a second browser (or a private
-window with another account) and invite that account from **Share**.
+window with another account) and invite that account from **Share**. Image
+uploads work without extra setup in development (stored under `.data/uploads`);
+on Vercel connect a private Blob store to enable them in production.
 
 ### Environment variables
 
@@ -136,6 +159,9 @@ window with another account) and invite that account from **Share**.
 | `COLLAB_JWT_SECRET` | web, collaboration | Shared HS256 secret for collaboration tokens (≥ 16 chars, same value in both) |
 | `COLLAB_PORT`, `COLLAB_HOST` | collaboration | Listen address (defaults `1234`, `0.0.0.0`) |
 | `COLLAB_*` optional tuning | collaboration | Debounce, revalidation interval, snapshot policy, max payload (documented in `.env.example`) |
+| `BLOB_READ_WRITE_TOKEN` | web | Vercel Blob token for private image uploads; auto-injected on Vercel when a Blob store is connected |
+| `ASSET_STORAGE_DRIVER` | web | `local` (default without a Blob token) or `vercel-blob` |
+| `ASSET_LOCAL_DIR` | web | Local upload directory when using the `local` driver (default `.data/uploads`) |
 
 Never commit `.env`; `.env.example` contains placeholders only.
 
@@ -179,10 +205,10 @@ to a separate database or branch.
 | Suite | Tool | What it covers |
 | --- | --- | --- |
 | `packages/shared` (11) | Vitest | Role helpers, limits, validation schemas |
-| `packages/canvas-core` (56) | Vitest | Coordinate transforms, cursor-centred zoom, schemas, factories, connectors, z-order, clipboard, undo/redo across replicas (incl. superseded undo steps), snapshot restore replacement, SVG export, 500-element scenarios |
+| `packages/canvas-core` (72) | Vitest | Coordinate transforms, cursor-centred zoom, schemas, factories, connector routing/labels, image elements, text formatting, z-order, align/distribute, layer metadata (lock/hide), clipboard, undo/redo across replicas (incl. superseded undo steps), snapshot restore replacement, SVG export (opacity, hidden elements, images, labels), 500-element scenarios |
 | `packages/collaboration` (12) | Vitest | Token sign/verify (tamper, expiry, wrong secret), stateless messages, awareness guards |
-| `apps/web` unit (34) | Vitest + React Testing Library | Auth forms validation/errors/redirects, tool palette permissions, remote cursors, Konva geometry conversion, freehand simplification, UI store, utils, offline board cache (restore/debounce/clear/failure handling), route error fallback |
-| `apps/web` integration (35) | Vitest + real PostgreSQL | Auth requirements, workspace/board/member CRUD and permissions, workspace membership API, version history list/preview/restore, shared Postgres rate limiter, implicit workspace-owner access, token minting, cascades, pagination; schema/migration/constraint tests |
+| `apps/web` unit (40) | Vitest + React Testing Library | Auth forms validation/errors/redirects, tool palette permissions, remote cursors, Konva geometry conversion, freehand simplification, UI store, utils, offline board cache (restore/debounce/clear/failure handling), board templates, dashboard URL filters, route error fallback |
+| `apps/web` integration (39) | Vitest + real PostgreSQL | Auth requirements, workspace/board/member CRUD and permissions, workspace membership API, version history list/preview/restore, board templates, dashboard search/sort/favourites/archive/duplicate/move, share previews, invite links, local image uploads/serving/validation, shared Postgres rate limiter, implicit workspace-owner access, token minting, cascades, pagination; schema/migration/constraint tests |
 | `apps/collaboration` integration (15) | Vitest + real Hocuspocus + real WebSockets + PostgreSQL | Auth matrix, multi-client sync & concurrent field merges, viewer write rejection, awareness ephemerality, persistence acks/reload, snapshot policy/pruning, merge-before-write, deleted-board handling, role demotion/removal revalidation, offline-edit reconnect |
 | `apps/web/e2e` (4 specs) | Playwright (Chromium) | Register→workspace→board→objects→reload persistence→PNG/SVG export→rename; two-context live collaboration (presence, cursors, create/move); access control (denied → viewer → editor → removed); disconnect/reconnect convergence |
 
@@ -237,6 +263,13 @@ your machine or CI against it: `DATABASE_URL=... pnpm db:migrate`.
   `NEXT_PUBLIC_COLLAB_URL` is inlined at build time, so set it before building.
 - Optional: run `pnpm db:migrate` in the build pipeline or separately before
   the first deploy.
+- Image uploads: in the Vercel dashboard open **Storage → Blob**, create a
+  private Blob store and connect it to the project. Vercel injects
+  `BLOB_READ_WRITE_TOKEN`; browser uploads then go directly to private Blob
+  storage (bypassing the 4.5 MB Function body limit). Without a Blob token the
+  app falls back to local disk storage, which is suitable for development only.
+  The Hobby plan includes 1 GB storage, 2,000 advanced operations and 10 GB
+  transfer per month (hard limits).
 
 ### Demo content
 After deploying and signing up:
@@ -283,8 +316,9 @@ Key engineering points worth knowing:
    writing**, under a per-board advisory lock, with versioning, snapshots and
    retries; "Saved" is shown only after the server's persistence ack.
 4. **The WebSocket handshake re-checks the database**; tokens carry no role,
-   viewers get read-only connections that Hocuspocus blocks from mutating, and
-   open connections are revalidated every 15 s.
+   viewers get read-only connections that Hocuspocus blocks from mutating,
+   access changes publish Postgres `NOTIFY` events for immediate invalidation,
+   and open connections are also revalidated every 15 s.
 5. **Rendering avoids full-document React updates**: each element subscribes
    to its own Y.Map, drags update Konva imperatively with throttled commits,
    and cursors are a DOM overlay fed by awareness.
@@ -299,9 +333,11 @@ Key engineering points worth knowing:
   stack traces or internal messages.
 - Rate limits: shared fixed-window limiter backed by the `rate_limits`
   Postgres table (atomic upsert), applied to token minting (60/min per
-  user+board) and invites (30/min per user across board and workspace
-  invites); Better Auth rules on auth routes. Holds across multiple web
-  instances; expired rows are cleaned up opportunistically.
+  user+board), invites and invite links (30/min per user) and asset uploads
+  (60/min per user); Better Auth rules on auth routes. Holds across multiple
+  web instances; expired rows are cleaned up opportunistically.
+- Image uploads are validated by real bytes/dimensions with `sharp`, capped at
+  10 MB, stored privately and served only to users with board viewer access.
 - Secrets live only in environment variables; `.env.example` has placeholders.
 - WebSocket payloads are capped (`COLLAB_MAX_PAYLOAD_BYTES`, default 1.5 MB).
 
@@ -314,14 +350,20 @@ Key engineering points worth knowing:
   of edits for active boards; an append-only update log would narrow it.
 - **Text** is a per-element string (not `Y.Text`): concurrent typing in the
   same element is last-write-wins; collaborative rich text is future work.
-- **Invites** require an existing account (no pending email invitations or
-  email delivery). Workspace members can be managed from the workspace page
-  (Members dialog), but there are no per-member workspace roles beyond
+- **Invites**: email invites require an existing account (no pending email
+  invitations or email delivery), while shareable invite links let new users
+  join after signing up. Workspace members can be managed from the workspace
+  page (Members dialog), but there are no per-member workspace roles beyond
   owner/member.
 - **Snapshots** are automatic and unlabelled (no manual "save version" or
   naming), and offline single-device edits are cached per browser profile
   (no cross-device offline state).
+- **Images**: uploads use Vercel Blob (private) on Vercel or local disk in
+  development; the Hobby plan has a hard 1 GB storage / 2,000 advanced
+  operations monthly cap. Deleting an individual image element does not
+  immediately delete its asset (board/workspace deletion cleans up objects).
 - **Browser FPS** for very large boards was not profiled on-device (no
   Chromium on Termux); core-engine numbers are in `docs/performance.md`.
-- Post-MVP ideas from the brief (templates, snap-to-grid, alignment guides,
-  comments, images, advanced export) were intentionally not started.
+- Still open from the post-MVP list: comments/threads, presentation/follow
+  mode, per-element `Y.Text` rich text, pending email invitations, append-only
+  update log, and Hocuspocus Redis scaling.

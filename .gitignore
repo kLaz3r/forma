@@ -24,6 +24,9 @@ blob-report/
 # local postgres cluster
 .pgdata/
 
+# local uploaded assets (ASSET_STORAGE_DRIVER=local)
+.data/
+
 # misc
 .DS_Store
 *.log

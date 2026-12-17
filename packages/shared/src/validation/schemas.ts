@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { LIMITS } from "../constants/limits";
 import { BOARD_ROLES, INVITABLE_BOARD_ROLES } from "../constants/roles";
+import { BOARD_TEMPLATE_IDS } from "../constants/templates";
 
 /** Emails are validated and normalised to lowercase, trimmed form. */
 export const emailSchema = z
@@ -59,8 +60,42 @@ export const updateWorkspaceSchema = z.object({ name: workspaceNameSchema });
 export const createBoardSchema = z.object({
   workspaceId: z.uuid("Invalid workspace id."),
   title: boardTitleSchema,
+  template: z.enum(BOARD_TEMPLATE_IDS).default("blank"),
 });
 export const updateBoardSchema = z.object({ title: boardTitleSchema });
+
+export const componentNameSchema = z
+  .string()
+  .transform((value) => value.trim())
+  .pipe(
+    z
+      .string()
+      .min(1, "Component name is required.")
+      .max(80, "Component name must be at most 80 characters."),
+  );
+
+export const saveComponentSchema = z.object({
+  name: componentNameSchema,
+  description: z
+    .string()
+    .transform((value) => value.trim())
+    .pipe(z.string().max(300, "Description must be at most 300 characters."))
+    .optional(),
+  elements: z
+    .array(z.unknown())
+    .min(1, "Select at least one object to save.")
+    .max(200, "A component can contain at most 200 objects."),
+});
+
+export const updateComponentSchema = z.object({
+  name: componentNameSchema.optional(),
+  description: z
+    .string()
+    .transform((value) => value.trim())
+    .pipe(z.string().max(300, "Description must be at most 300 characters."))
+    .nullable()
+    .optional(),
+});
 
 export const inviteMemberSchema = z.object({
   email: emailSchema,
@@ -75,6 +110,32 @@ export const inviteWorkspaceMemberSchema = z.object({
   email: emailSchema,
 });
 
+export const createInviteLinkSchema = z.object({
+  role: z.enum(INVITABLE_BOARD_ROLES, "Role must be editor or viewer.").default("editor"),
+  expiresInDays: z.number().int().min(1).max(90).default(7),
+});
+
+const invitationExpirySchema = z.number().int().min(1).max(90).default(7);
+
+export const createBoardInvitationSchema = z.object({
+  email: emailSchema,
+  role: z.enum(INVITABLE_BOARD_ROLES, "Role must be editor or viewer.").default("editor"),
+  expiresInDays: invitationExpirySchema,
+});
+
+export const createWorkspaceInvitationSchema = z.object({
+  email: emailSchema,
+  expiresInDays: invitationExpirySchema,
+});
+
+export const resendInvitationSchema = z.object({
+  expiresInDays: z.number().int().min(1).max(90).optional(),
+});
+
+export const invitationResponseSchema = z.object({
+  action: z.enum(["accept", "reject"]),
+});
+
 export const paginationQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce
@@ -87,6 +148,14 @@ export const paginationQuerySchema = z.object({
 
 export const listBoardsQuerySchema = paginationQuerySchema.extend({
   workspaceId: z.uuid("Invalid workspace id.").optional(),
+  q: z.string().trim().max(100).optional(),
+  sort: z.enum(["recent", "name", "created"]).default("recent"),
+  favorite: z.enum(["true", "false"]).optional(),
+  archived: z.enum(["true", "false"]).optional(),
+});
+
+export const moveBoardSchema = z.object({
+  workspaceId: z.uuid("Invalid workspace id."),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
@@ -98,7 +167,15 @@ export type UpdateBoardInput = z.infer<typeof updateBoardSchema>;
 export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
 export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;
 export type InviteWorkspaceMemberInput = z.infer<typeof inviteWorkspaceMemberSchema>;
+export type CreateInviteLinkInput = z.infer<typeof createInviteLinkSchema>;
 export type ListBoardsQuery = z.infer<typeof listBoardsQuerySchema>;
+export type MoveBoardInput = z.infer<typeof moveBoardSchema>;
+export type SaveComponentInput = z.infer<typeof saveComponentSchema>;
+export type UpdateComponentInput = z.infer<typeof updateComponentSchema>;
+export type CreateBoardInvitationInput = z.infer<typeof createBoardInvitationSchema>;
+export type CreateWorkspaceInvitationInput = z.infer<typeof createWorkspaceInvitationSchema>;
+export type ResendInvitationInput = z.infer<typeof resendInvitationSchema>;
+export type InvitationResponseInput = z.infer<typeof invitationResponseSchema>;
 
 /** Flattens Zod issues into a compact, client-safe structure. */
 export function zodIssuesToDetails(error: z.ZodError): Array<{ path: string; message: string }> {

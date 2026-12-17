@@ -101,7 +101,8 @@ export function isRotatable(element: CanvasElement): boolean {
     element.type === "rectangle" ||
     element.type === "ellipse" ||
     element.type === "diamond" ||
-    element.type === "sticky"
+    element.type === "sticky" ||
+    element.type === "image"
   );
 }
 

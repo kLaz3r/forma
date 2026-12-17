@@ -37,6 +37,8 @@ export interface BoardConnectionOptions {
 export interface BoardConnection {
   readonly provider: HocuspocusProvider;
   readonly awareness: Awareness | null;
+  /** Forces an immediate reconnect attempt with a fresh collaboration token. */
+  retry(): void;
   destroy(): void;
 }
 
@@ -57,6 +59,65 @@ export function createBoardConnection(options: BoardConnectionOptions): BoardCon
   let destroyed = false;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectPoll: ReturnType<typeof setTimeout> | null = null;
+
+  const clearReconnectTimers = () => {
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (reconnectPoll !== null) {
+      clearTimeout(reconnectPoll);
+      reconnectPoll = null;
+    }
+  };
+
+  function scheduleReconnect(delay = 0): void {
+    if (destroyed) return;
+    clearReconnectTimers();
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (destroyed) return;
+      try {
+        const wsProvider = provider.configuration.websocketProvider as unknown as {
+          webSocket?: RawSocketLike | null;
+          status?: string;
+          disconnect(): void;
+          connect(): void;
+        };
+        const liveRaw = wsProvider.webSocket;
+        if (liveRaw) {
+          // `ws` emits an unhandled 'error' event if a CONNECTING socket is
+          // closed after listeners are removed; keep a no-op listener.
+          const ignore = () => undefined;
+          if (typeof liveRaw.on === "function") liveRaw.on("error", ignore);
+          else liveRaw.addEventListener?.("error", ignore);
+        }
+        // Closing the still-open socket is asynchronous; the provider's
+        // internal reconnect is suppressed because disconnect() flips its
+        // shouldConnect flag. Wait for the socket to report "disconnected",
+        // then reconnect explicitly so a fresh token is requested.
+        wsProvider.disconnect();
+        let attempts = 0;
+        const tryReconnect = () => {
+          reconnectPoll = null;
+          if (destroyed) return;
+          attempts += 1;
+          if (wsProvider.status !== "connected" || attempts > 200) {
+            try {
+              void wsProvider.connect();
+            } catch {
+              // Provider was destroyed in the meantime.
+            }
+            return;
+          }
+          reconnectPoll = setTimeout(tryReconnect, 10);
+        };
+        reconnectPoll = setTimeout(tryReconnect, 10);
+      } catch {
+        // Provider was destroyed in the meantime.
+      }
+    }, delay);
+  }
 
   const provider = new HocuspocusProvider({
     url: options.url,
@@ -81,48 +142,7 @@ export function createBoardConnection(options: BoardConnectionOptions): BoardCon
 
       options.onServerClose?.(event?.reason ?? "");
       if (reconnectTimer !== null) return;
-      reconnectTimer = setTimeout(() => {
-        reconnectTimer = null;
-        if (destroyed) return;
-        try {
-          const wsProvider = provider.configuration.websocketProvider as unknown as {
-            webSocket?: RawSocketLike | null;
-            status?: string;
-            disconnect(): void;
-          };
-          const liveRaw = wsProvider.webSocket;
-          if (liveRaw) {
-            // `ws` emits an unhandled 'error' event if a CONNECTING socket is
-            // closed after listeners are removed; keep a no-op listener.
-            const ignore = () => undefined;
-            if (typeof liveRaw.on === "function") liveRaw.on("error", ignore);
-            else liveRaw.addEventListener?.("error", ignore);
-          }
-          // Closing the still-open socket is asynchronous; the provider's
-          // internal reconnect is suppressed because disconnect() flips its
-          // shouldConnect flag. Wait for the socket to report "disconnected",
-          // then reconnect explicitly so a fresh token is requested.
-          wsProvider.disconnect();
-          let attempts = 0;
-          const tryReconnect = () => {
-            reconnectPoll = null;
-            if (destroyed) return;
-            attempts += 1;
-            if (wsProvider.status !== "connected" || attempts > 200) {
-              try {
-                void provider.configuration.websocketProvider.connect();
-              } catch {
-                // Provider was destroyed in the meantime.
-              }
-              return;
-            }
-            reconnectPoll = setTimeout(tryReconnect, 10);
-          };
-          reconnectPoll = setTimeout(tryReconnect, 10);
-        } catch {
-          // Provider was destroyed in the meantime.
-        }
-      }, 0);
+      scheduleReconnect(0);
     },
     onStatus: ({ status }) => {
       options.onStatus?.(status);
@@ -156,16 +176,13 @@ export function createBoardConnection(options: BoardConnectionOptions): BoardCon
   return {
     provider,
     awareness: provider.awareness,
+    retry() {
+      if (destroyed) return;
+      scheduleReconnect(0);
+    },
     destroy() {
       destroyed = true;
-      if (reconnectTimer !== null) {
-        clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-      if (reconnectPoll !== null) {
-        clearTimeout(reconnectPoll);
-        reconnectPoll = null;
-      }
+      clearReconnectTimers();
       provider.destroy();
     },
   };
@@ -174,10 +191,13 @@ export function createBoardConnection(options: BoardConnectionOptions): BoardCon
 /** Publishes this client's presence fields through Yjs Awareness. */
 export function publishPresence(
   awareness: Awareness | null,
-  fields: { user?: unknown; cursor?: unknown; selection?: unknown },
+  fields: { user?: unknown; cursor?: unknown; selection?: unknown; textCursor?: unknown },
 ): void {
   if (!awareness) return;
   awareness.setLocalStateField("user", fields.user ?? awareness.getLocalState()?.user ?? null);
   if (fields.cursor !== undefined) awareness.setLocalStateField("cursor", fields.cursor);
   if (fields.selection !== undefined) awareness.setLocalStateField("selection", fields.selection);
+  if (fields.textCursor !== undefined) {
+    awareness.setLocalStateField("textCursor", fields.textCursor);
+  }
 }

@@ -4,7 +4,7 @@ import * as React from "react";
 import { History, RotateCcw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import type { BoardSnapshotDto } from "@forma/shared";
-import type { CanvasElement, ElementType } from "@forma/canvas-core";
+import { serializeSvg, type CanvasElement, type ElementType } from "@forma/canvas-core";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,6 +28,8 @@ const ELEMENT_LABELS: Record<ElementType, [singular: string, plural: string]> = 
   sticky: ["sticky note", "sticky notes"],
   connector: ["connector", "connectors"],
   freehand: ["drawing", "drawings"],
+  image: ["image", "images"],
+  frame: ["frame", "frames"],
 };
 
 function formatTimestamp(iso: string): string {
@@ -235,6 +237,16 @@ export function HistoryDialog({
               </div>
             ) : detail ? (
               <>
+                <div className="mb-3 overflow-hidden rounded-lg border border-border bg-white">
+                  <img
+                    src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+                      serializeSvg(detail.elements, { padding: 24, background: "#FFFFFF" }),
+                    )}`}
+                    alt="Snapshot preview"
+                    data-testid="snapshot-preview-image"
+                    className="h-40 w-full object-contain"
+                  />
+                </div>
                 <p className="font-medium text-foreground">{describeElements(detail.elements)}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Saved {formatTimestamp(detail.snapshot.createdAt)}.

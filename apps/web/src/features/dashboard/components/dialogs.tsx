@@ -3,7 +3,12 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import type { BoardDto, WorkspaceDto } from "@forma/shared";
+import {
+  BOARD_TEMPLATES,
+  type BoardDto,
+  type BoardTemplateId,
+  type WorkspaceDto,
+} from "@forma/shared";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -123,6 +128,7 @@ export function CreateBoardDialog({
   const router = useRouter();
   const [workspaceId, setWorkspaceId] = React.useState("");
   const [title, setTitle] = React.useState("");
+  const [template, setTemplate] = React.useState<BoardTemplateId>("blank");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
 
@@ -130,6 +136,7 @@ export function CreateBoardDialog({
     if (open) {
       setWorkspaceId(defaultWorkspaceId ?? workspaces[0]?.id ?? "");
       setTitle("");
+      setTemplate("blank");
       setError(null);
     }
   }, [open, defaultWorkspaceId, workspaces]);
@@ -151,7 +158,7 @@ export function CreateBoardDialog({
     try {
       const res = await apiFetch<{ data: BoardDto }>("/api/boards", {
         method: "POST",
-        json: { workspaceId, title: trimmed },
+        json: { workspaceId, title: trimmed, template },
       });
       toast.success("Board created");
       onOpenChange(false);
@@ -166,11 +173,11 @@ export function CreateBoardDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>New board</DialogTitle>
           <DialogDescription>
-            Boards start empty and are private to the people you invite.
+            Pick a starting point. Boards are private to the people you invite.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4">
@@ -201,6 +208,33 @@ export function CreateBoardDialog({
               onChange={(event) => setTitle(event.target.value)}
             />
           </div>
+          <fieldset className="space-y-1.5">
+            <legend className="text-sm font-medium text-foreground">Template</legend>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="board-template-picker">
+              {BOARD_TEMPLATES.map((option) => {
+                const active = template === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`template-${option.id}`}
+                    onClick={() => setTemplate(option.id)}
+                    className={
+                      active
+                        ? "rounded-lg border border-primary bg-primary-soft px-2.5 py-2 text-left text-primary-soft-foreground shadow-xs"
+                        : "rounded-lg border border-border bg-card px-2.5 py-2 text-left text-foreground transition-colors hover:border-border-strong hover:bg-surface-muted"
+                    }
+                  >
+                    <span className="block text-xs font-semibold">{option.name}</span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                      {option.description}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
@@ -296,6 +330,104 @@ export function RenameDialog({
             </Button>
             <Button type="submit" disabled={busy}>
               {busy ? <Spinner /> : null} Save changes
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/* Move board to another workspace ---------------------------------------- */
+export function MoveBoardDialog({
+  open,
+  onOpenChange,
+  board,
+  workspaces,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  board: BoardDto;
+  workspaces: WorkspaceDto[];
+}) {
+  const router = useRouter();
+  const targets = workspaces.filter((workspace) => workspace.id !== board.workspaceId);
+  const [workspaceId, setWorkspaceId] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  React.useEffect(() => {
+    if (open) {
+      const first = workspaces.find((workspace) => workspace.id !== board.workspaceId);
+      setWorkspaceId(first?.id ?? "");
+      setError(null);
+    }
+  }, [open, board.workspaceId, workspaces]);
+
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (!workspaceId) {
+      setError("Choose a destination workspace.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/boards/${board.id}/move`, {
+        method: "POST",
+        json: { workspaceId },
+      });
+      toast.success(`Moved “${board.title}”`);
+      onOpenChange(false);
+      router.refresh();
+    } catch (err) {
+      setError(errorMessage(err, "Could not move the board."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Move “{board.title}”</DialogTitle>
+          <DialogDescription>
+            Choose another workspace you belong to. Existing board members keep their access.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <InlineError message={error} />
+          {targets.length === 0 ? (
+            <p className="rounded-md border border-border bg-surface-subtle px-3 py-2 text-sm text-muted-foreground">
+              You need another workspace before this board can be moved. Create one from the
+              dashboard sidebar first.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              <Label htmlFor="move-board-workspace">Destination workspace</Label>
+              <select
+                id="move-board-workspace"
+                value={workspaceId}
+                onChange={(event) => setWorkspaceId(event.target.value)}
+                className="flex h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
+              >
+                {targets.map((workspace) => (
+                  <option key={workspace.id} value={workspace.id}>
+                    {workspace.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">Currently in {board.workspaceName}.</p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy || targets.length === 0}>
+              {busy ? <Spinner /> : null} Move board
             </Button>
           </DialogFooter>
         </form>

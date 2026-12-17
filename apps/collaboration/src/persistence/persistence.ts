@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { createEmptyDocumentState } from "@forma/collaboration";
 import {
@@ -111,6 +111,9 @@ export async function storeBoardDocument(
       .set({ state: Buffer.from(encoded), version, updatedAt: now })
       .where(eq(boardDocuments.boardId, boardId));
     await tx.update(boards).set({ updatedAt: now }).where(eq(boards.id, boardId));
+    await tx.execute(
+      sql`update workspaces set updated_at = ${now} where id = (select workspace_id from boards where id = ${boardId})`,
+    );
 
     const lastSnapshot = (
       await tx
@@ -140,12 +143,17 @@ export async function storeBoardDocument(
         .orderBy(desc(boardSnapshots.createdAt), desc(boardSnapshots.id))
         .offset(keep);
       if (stale.length > 0) {
-        const staleIds = stale.map((row) => row.id);
-        for (const id of staleIds) {
-          await tx
-            .delete(boardSnapshots)
-            .where(and(eq(boardSnapshots.boardId, boardId), eq(boardSnapshots.id, id)));
-        }
+        await tx
+          .delete(boardSnapshots)
+          .where(
+            and(
+              eq(boardSnapshots.boardId, boardId),
+              inArray(
+                boardSnapshots.id,
+                stale.map((row) => row.id),
+              ),
+            ),
+          );
       }
     }
 

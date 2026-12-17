@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { FormaWordmark } from "@/components/ui/primitives";
 
 const highlights = [
@@ -54,7 +55,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </div>
       </aside>
 
-      <main className="flex items-center justify-center px-4 py-10 sm:px-8">
+      <main className="relative flex items-center justify-center px-4 py-10 sm:px-8">
+        <ThemeToggle className="absolute right-4 top-4 sm:right-6 sm:top-6" />
         <div className="w-full max-w-md">
           <div className="mb-8 lg:hidden">
             <Link href="/">

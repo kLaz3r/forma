@@ -1,5 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import {
+  assets,
+  boards,
   resolveWorkspaceAccess,
   workspaceMembers,
   workspaces,
@@ -8,6 +10,8 @@ import {
 } from "@forma/db";
 import type { WorkspaceDto } from "@forma/shared";
 import { ApiError } from "@/lib/server/api";
+import { notifyBoardAccessChanged } from "@/lib/server/collab-notify";
+import { deleteStoredAssets } from "@/lib/server/asset-storage";
 import { toIso } from "@/lib/server/dates";
 
 interface WorkspaceRow {
@@ -51,6 +55,7 @@ export async function listWorkspaces(db: Database, userId: string): Promise<Work
       (
         select count(*)::int from boards b
         where b.workspace_id = w.id
+          and b.archived_at is null
           and (
             w.owner_id = ${userId}
             or exists (
@@ -109,6 +114,7 @@ export async function getWorkspaceForUser(
       (
         select count(*)::int from boards b
         where b.workspace_id = w.id
+          and b.archived_at is null
           and (
             w.owner_id = ${userId}
             or exists (
@@ -183,5 +189,19 @@ export async function deleteWorkspace(
   workspaceId: string,
 ): Promise<void> {
   await requireWorkspaceAccess(db, userId, workspaceId, "owner");
+  const boardRows = await db
+    .select({ id: boards.id })
+    .from(boards)
+    .where(eq(boards.workspaceId, workspaceId));
+  const assetRows = await db
+    .select({ pathname: assets.pathname })
+    .from(assets)
+    .innerJoin(boards, eq(boards.id, assets.boardId))
+    .where(eq(boards.workspaceId, workspaceId));
   await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
+  await notifyBoardAccessChanged(
+    db,
+    boardRows.map((row) => row.id),
+  );
+  await deleteStoredAssets(assetRows.map((row) => row.pathname));
 }

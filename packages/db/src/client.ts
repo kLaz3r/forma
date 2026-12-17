@@ -1,5 +1,5 @@
 import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool, type PoolConfig } from "pg";
+import { Pool, type PoolClient, type PoolConfig } from "pg";
 import * as schema from "./schema";
 
 export interface CreateDbOptions {
@@ -25,3 +25,4 @@ export function createDb(connectionString: string, options: CreateDbOptions = {}
 }
 
 export type Database = ReturnType<typeof createDb>["db"];
+export type DatabaseClient = PoolClient;
