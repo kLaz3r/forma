@@ -19,7 +19,7 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-/** GET /api/workspaces/:id/members — any workspace member. */
+/** GET /api/workspaces/:id/members: any workspace member. */
 export function GET(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);
@@ -30,7 +30,7 @@ export function GET(request: Request, context: RouteContext) {
   });
 }
 
-/** POST /api/workspaces/:id/members — add an existing user by email (owner only). */
+/** POST /api/workspaces/:id/members: add an existing user by email (owner only). */
 export function POST(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);

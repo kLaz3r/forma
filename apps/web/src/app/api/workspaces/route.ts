@@ -9,7 +9,7 @@ import {
 
 export const runtime = "nodejs";
 
-/** GET /api/workspaces — workspaces the signed-in user can access. */
+/** GET /api/workspaces: workspaces the signed-in user can access. */
 export function GET(request: Request) {
   return route(async () => {
     const user = await requireUser(request);
@@ -18,7 +18,7 @@ export function GET(request: Request) {
   });
 }
 
-/** POST /api/workspaces — create a workspace owned by the signed-in user. */
+/** POST /api/workspaces: create a workspace owned by the signed-in user. */
 export function POST(request: Request) {
   return route(async () => {
     const user = await requireUser(request);

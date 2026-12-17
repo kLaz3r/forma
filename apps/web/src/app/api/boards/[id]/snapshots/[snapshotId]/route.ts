@@ -9,7 +9,7 @@ interface RouteContext {
   params: Promise<{ id: string; snapshotId: string }>;
 }
 
-/** GET /api/boards/:id/snapshots/:snapshotId — snapshot contents for preview. */
+/** GET /api/boards/:id/snapshots/:snapshotId: snapshot contents for preview. */
 export function GET(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);

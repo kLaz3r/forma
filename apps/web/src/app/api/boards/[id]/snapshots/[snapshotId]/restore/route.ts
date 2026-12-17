@@ -10,7 +10,7 @@ interface RouteContext {
 }
 
 /**
- * POST /api/boards/:id/snapshots/:snapshotId/restore — editors and owners.
+ * POST /api/boards/:id/snapshots/:snapshotId/restore: editors and owners.
  * Records a safety snapshot of the current persisted state and returns the
  * snapshot's elements; the client applies them to the live document in one
  * CRDT transaction so every collaborator converges on the restored board.

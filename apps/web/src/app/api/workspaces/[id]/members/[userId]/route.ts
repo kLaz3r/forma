@@ -10,7 +10,7 @@ interface RouteContext {
   params: Promise<{ id: string; userId: string }>;
 }
 
-/** DELETE /api/workspaces/:id/members/:userId — remove a member (owner only). */
+/** DELETE /api/workspaces/:id/members/:userId: remove a member (owner only). */
 export function DELETE(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);

@@ -264,7 +264,7 @@ export function DashboardView({
             <EmptyState
               icon={<FolderKanban className="size-6" />}
               title="Create your first workspace"
-              description="Workspaces keep related boards together — one for each project, team or idea. You can invite people to individual boards afterwards."
+              description="Workspaces keep related boards together, one for each project, team or idea. You can invite people to individual boards afterwards."
               action={
                 <Button onClick={() => setDialog({ type: "create-workspace" })} data-testid="empty-create-workspace">
                   <Plus /> New workspace

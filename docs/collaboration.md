@@ -106,7 +106,7 @@ app's session cookie is not sent to it. Instead:
    effective board role from Postgres (`resolveBoardAccess`) and mints a
    **short-lived (60 s), board-scoped HS256 JWT** (`COLLAB_JWT_SECRET`,
    issuer `forma-web`, audience `forma-collab`). The token carries `sub`
-   (user id), `boardId`, `name`, `email`, `avatarUrl` — **no role**.
+   (user id), `boardId`, `name`, `email`, `avatarUrl` (**no role**).
 2. The provider passes a `getToken` function to Hocuspocus, so every
    (re)connect fetches a fresh token.
 3. In Hocuspocus `onAuthenticate`, the collaboration server:
@@ -139,7 +139,7 @@ session (`connection.close({ code: 4403, reason })`). A Hocuspocus `CLOSE`
 message only detaches the provider without closing the socket, so
 `createBoardConnection` listens for `onClose`, emits `onServerClose`, and
 reconnects the socket. The reconnect requests a fresh token, re-runs
-`onAuthenticate`, and the client ends up with the new permissions — or an
+`onAuthenticate`, and the client ends up with the new permissions, or an
 explicit `forbidden` failure, which shows an "Access changed" overlay instead
 of silently leaving the board stale. Transient database errors during
 revalidation keep connections alive.
@@ -181,7 +181,7 @@ and wired through Hocuspocus's `onLoadDocument` / `onStoreDocument` hooks.
    `{ source: "local", skipStoreHooks: true }` origin so it does not schedule
    another store.
 5. Encode the full state (`Y.encodeStateAsUpdate`), write it with
-   `version = previous + 1`, and touch `boards.updated_at` — dashboard "last
+   `version = previous + 1`, and touch `boards.updated_at`; dashboard "last
    updated" reflects canvas edits, not only renames.
 6. Snapshot policy: create a row in `board_snapshots` when there is no
    snapshot yet, when `version % COLLAB_SNAPSHOT_EVERY === 0` (default 25),

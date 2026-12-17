@@ -31,7 +31,7 @@ export interface CanvasUiState {
   canEdit: boolean;
   /** Set when the collaboration server rejects/revokes access mid-session. */
   accessRevoked: string | null;
-  /** Board role from the page load — used for management UI (share dialog). */
+  /** Board role from the page load, used for management UI (share dialog). */
   boardRole: "owner" | "editor" | "viewer";
   status: TransportStatus;
   synced: boolean;

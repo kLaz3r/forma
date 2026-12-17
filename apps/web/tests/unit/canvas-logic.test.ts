@@ -152,7 +152,7 @@ describe("utility helpers", () => {
   });
 
   it("slugifies titles for export filenames", () => {
-    expect(slugify("Q3 Roadmap — Draft!")).toBe("q3-roadmap-draft");
+    expect(slugify("Q3 Roadmap: Draft!")).toBe("q3-roadmap-draft");
     expect(slugify("   ")).toBe("board");
     expect(slugify("!!!", "untitled")).toBe("untitled");
   });

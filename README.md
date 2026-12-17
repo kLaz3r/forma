@@ -1,4 +1,4 @@
-# Forma — Collaborative Infinite Canvas
+# Forma: Collaborative Infinite Canvas
 
 Forma is a real-time collaborative whiteboard: create workspaces and boards,
 sketch with shapes, sticky notes, text, connectors and freehand drawing on an
@@ -16,7 +16,7 @@ Built as a focused full-stack project: **Next.js 16 + React 19 + TypeScript
 ## Highlights
 
 - **Infinite canvas engine** (`packages/canvas-core`, pure TypeScript):
-  world/screen coordinates, cursor-centred zoom (10 %–400 %), pan, reset,
+  world/screen coordinates, cursor-centred zoom (10%-400%), pan, reset,
   fit-to-content; rectangle, ellipse, diamond, text, sticky note, connector and
   freehand elements; selection, multi-select marquee, move, resize, rotate
   (shapes/stickies), text editing, colours, stroke width/style, font size,
@@ -87,7 +87,7 @@ forma/
 │   ├── database.md           schema, constraints, authorisation, migrations
 │   ├── collaboration.md      document model, undo, WS auth, persistence protocol
 │   ├── performance.md        benchmark conditions and results
-│   └── decisions/            ADRs 0001–0004
+│   └── decisions/            ADRs 0001-0004
 │
 ├── .github/workflows/ci.yml  lint, typecheck, unit, integration, build, Playwright E2E
 ├── Dockerfile.collaboration  container image for the collaboration server
@@ -245,7 +245,7 @@ After deploying and signing up:
 DATABASE_URL=postgres://... pnpm --filter @forma/web demo:seed you@example.com
 ```
 
-creates a "Forma Demo" workspace and a 14-element "Product discovery — demo"
+creates a "Forma Demo" workspace and a 14-element "Product discovery (demo)"
 board for that user.
 
 ## Screenshots
@@ -253,20 +253,20 @@ board for that user.
 This environment has no browser to capture real screenshots. After running
 `pnpm dev` (or the deployed URL), capture: landing page, sign-in, dashboard,
 canvas with selection toolbar and collaborator cursors, share dialog. Place
-them in `docs/screenshots/` and reference them here — the post-release
+them in `docs/screenshots/` and reference them here; the post-release
 checklist in the specification expects README screenshots and a demo video.
 
 ## Architecture and decisions
 
-- [`docs/architecture.md`](docs/architecture.md) — components, data flow,
+- [`docs/architecture.md`](docs/architecture.md): components, data flow,
   rendering/subscription strategy, canvas interaction model, auth, testing.
-- [`docs/collaboration.md`](docs/collaboration.md) — Yjs document model, undo
+- [`docs/collaboration.md`](docs/collaboration.md): Yjs document model, undo
   semantics, WebSocket auth, read-only enforcement, revalidation, persistence
   protocol (Hocuspocus v4 guarantees, advisory lock + merge-before-write,
   snapshots, failure handling), awareness, connection lifecycle.
-- [`docs/database.md`](docs/database.md) — tables, constraints, indexes,
+- [`docs/database.md`](docs/database.md): tables, constraints, indexes,
   authorisation model, deletion policy, migrations, local Postgres.
-- [`docs/performance.md`](docs/performance.md) — benchmark conditions, results
+- [`docs/performance.md`](docs/performance.md): benchmark conditions, results
   for 100/300/500 elements, interpretation, what to profile next.
 - ADRs in [`docs/decisions/`](docs/decisions/): Better Auth + collab tokens,
   Yjs model + undo, persistence strategy, explicit board sharing.

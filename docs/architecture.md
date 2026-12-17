@@ -80,26 +80,26 @@ monorepo.
 
 ### Server-side Code Organization
 
-- `src/lib/server/auth.ts` – Better Auth instance (Drizzle adapter, email +
+- `src/lib/server/auth.ts`: Better Auth instance (Drizzle adapter, email +
   password, rate limiting) and session helpers.
-- `src/lib/server/api.ts` – `ApiError`, consistent `{ error: { code, message,
+- `src/lib/server/api.ts`: `ApiError`, consistent `{ error: { code, message,
   details? } }` responses, JSON/query validation helpers, UUID param guard.
-- `src/lib/server/guard.ts` – `requireUser(request)` resolves identity from
+- `src/lib/server/guard.ts`: `requireUser(request)` resolves identity from
   the server-validated session cookie only.
-- `src/lib/server/board-access.ts` – `requireBoardAccess(db, userId, boardId,
+- `src/lib/server/board-access.ts`: `requireBoardAccess(db, userId, boardId,
   minRole)` (404 vs 403, role hierarchy).
-- `src/features/*/server/service.ts` – domain logic for workspaces, boards and
+- `src/features/*/server/service.ts`: domain logic for workspaces, boards and
   board members; `features/members/server/workspace-service.ts` handles
   workspace membership, and `features/boards/server/snapshots.ts` handles
   version-history listing, preview decoding and restore preparation (raw SQL
   for list queries, Drizzle query builder / transactions for writes). Route
   handlers stay thin.
-- `src/lib/server/rate-limit.ts` – fixed-window limiter backed by the shared
+- `src/lib/server/rate-limit.ts`: fixed-window limiter backed by the shared
   `rate_limits` Postgres table (single atomic upsert per request), applied to
   token minting (60/min per user+board) and invites (30/min per user, shared
   across board and workspace invites). Better Auth applies its own limits to
   auth endpoints (custom rules: 20/min for sign-in/sign-up per IP).
-- `src/lib/board-cache.ts` – client-side IndexedDB cache of each opened
+- `src/lib/board-cache.ts`: client-side IndexedDB cache of each opened
   board's Yjs document, scoped per user+board; debounced writes, flush on
   hide/unmount, cleared on sign-out or when access is revoked.
 - All API failures use the same envelope:
@@ -137,12 +137,12 @@ shared `LOCAL_ORIGIN`.
 - The container measures itself with `ResizeObserver` and fills the area below
   the top bar. Konva is loaded client-only (`next/dynamic` with `ssr: false`).
 - Three Konva layers:
-  1. **Grid** – one custom `Shape` drawing dots in screen space, spaced
+  1. **Grid**: one custom `Shape` drawing dots in screen space, spaced
      adaptively with zoom.
-  2. **Objects** – a single `Group` transformed by the viewport
+  2. **Objects**: a single `Group` transformed by the viewport
      (`x/y/scaleX/scaleY`), containing `ElementsLayer` and the `Transformer`.
      Objects keep world coordinates; zooming never rewrites element positions.
-  3. **Overlay** – the same viewport transform, used for creation previews,
+  3. **Overlay**: the same viewport transform, used for creation previews,
      the marquee, connector drafts and freehand strokes.
 - Remote cursors and the text editor overlay are DOM elements positioned from
   world coordinates via `worldToScreen`, so they stay crisp and cheap.
@@ -226,15 +226,15 @@ collaboration server never trusts the browser either (see
 
 `apps/collaboration` is a standalone Node process built on Hocuspocus v4:
 
-- `src/server.ts` – entry point: loads env, creates the DB pool, listens,
+- `src/server.ts`: entry point: loads env, creates the DB pool, listens,
   starts periodic retry of failed stores, graceful shutdown on SIGINT/SIGTERM.
-- `src/auth/authenticate.ts` – token verification + DB access resolution +
+- `src/auth/authenticate.ts`: token verification + DB access resolution +
   read-only decision.
-- `src/persistence/persistence.ts` – load/store protocol with advisory lock,
+- `src/persistence/persistence.ts`: load/store protocol with advisory lock,
   merge-before-write, snapshots and pruning.
-- `src/rooms/revalidation.ts` – connection registry that re-checks access every
+- `src/rooms/revalidation.ts`: connection registry that re-checks access every
   15 s and closes sessions whose role changed or was revoked.
-- `src/rooms/collabServer.ts` – wires Hocuspocus hooks and exposes a handle
+- `src/rooms/collabServer.ts`: wires Hocuspocus hooks and exposes a handle
   used by both the entry point and integration tests.
 
 ## Testing strategy

@@ -53,12 +53,12 @@ export default async function LandingPage() {
             </h1>
             <p className="mx-auto mt-5 max-w-2xl text-balance text-base leading-relaxed text-muted-foreground sm:text-lg">
               Forma is a calm, fast visual workspace for brainstorming, sketching flows and
-              mapping ideas — with live cursors, presence and effortless sharing.
+              mapping ideas, with live cursors, presence and effortless sharing.
             </p>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Button asChild size="lg" className="w-full sm:w-auto">
                 <Link href={user ? "/dashboard" : "/sign-up"}>
-                  {user ? "Open dashboard" : "Start sketching — it's free"} <ArrowRight />
+                  {user ? "Open dashboard" : "Start sketching for free"} <ArrowRight />
                 </Link>
               </Button>
               <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
@@ -92,7 +92,7 @@ export default async function LandingPage() {
               <div className="relative h-[320px] overflow-hidden bg-canvas sm:h-[400px]">
                 <div className="absolute inset-0 forma-dot-grid opacity-60" />
                 <div className="absolute left-[6%] top-[14%] w-40 -rotate-2 rounded-md border border-[#F59E0B]/40 bg-[#FEF3C7] p-3 text-sm leading-snug text-[#422006] shadow-sm sm:w-48">
-                  Users forget where they left off — make resuming obvious.
+                  Users forget where they left off. Make resuming obvious.
                 </div>
                 <div className="absolute left-[34%] top-[10%] h-20 w-36 rounded-lg border-2 border-[#1F2937] bg-white shadow-sm sm:w-44" />
                 <div className="absolute left-[34%] top-[10%] flex h-20 w-36 items-center justify-center text-xs font-medium text-muted-foreground sm:w-44">
@@ -143,7 +143,7 @@ export default async function LandingPage() {
             {
               icon: Users,
               title: "Truly multiplayer",
-              body: "Objects, edits and cursors sync in milliseconds through a CRDT document — no refresh, no conflicts, no lost work.",
+              body: "Objects, edits and cursors sync in milliseconds through a CRDT document: no refresh, no conflicts, no lost work.",
             },
             {
               icon: Shapes,
@@ -153,7 +153,7 @@ export default async function LandingPage() {
             {
               icon: Zap,
               title: "Safe by design",
-              body: "Server-side sessions, explicit board sharing and role-based access — checked on every request and every WebSocket.",
+              body: "Server-side sessions, explicit board sharing and role-based access, checked on every request and every WebSocket.",
             },
           ].map((feature) => (
             <div
@@ -172,7 +172,7 @@ export default async function LandingPage() {
 
       <footer className="border-t border-border/70">
         <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-muted-foreground sm:flex-row sm:px-6">
-          <span>Forma — collaborative infinite canvas</span>
+          <span>Forma: collaborative infinite canvas</span>
           <span>Built with Next.js, Yjs, Hocuspocus and PostgreSQL</span>
         </div>
       </footer>

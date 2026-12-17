@@ -71,7 +71,7 @@ export function createBoardConnection(options: BoardConnectionOptions): BoardCon
       // A Hocuspocus CLOSE *message* (access revoked/changed, board deleted…)
       // detaches the provider but leaves the underlying WebSocket OPEN. A real
       // socket close (network drop) sets readyState to CLOSED/CLOSING and is
-      // already handled by the provider's own reconnection logic — in that
+      // already handled by the provider's own reconnection logic; in that
       // case we do nothing here.
       const socket = provider.configuration.websocketProvider as unknown as {
         webSocket?: RawSocketLike | null;

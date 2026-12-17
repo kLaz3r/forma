@@ -32,7 +32,7 @@ async function main(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     clearInterval(retryTimer);
-    console.log(`[collab] ${signal} received — flushing documents and shutting down`);
+    console.log(`[collab] ${signal} received, flushing documents and shutting down`);
     try {
       // `destroy` closes connections, flushes pending stores and unloads docs.
       await handle.dispose();

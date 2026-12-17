@@ -9,7 +9,7 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-/** GET /api/boards/:id/snapshots — version history metadata (any board member). */
+/** GET /api/boards/:id/snapshots: version history metadata (any board member). */
 export function GET(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);

@@ -1,7 +1,7 @@
 import { roundTo } from "@forma/canvas-core";
 
 /**
- * Ramer–Douglas–Peucker simplification for a flat [x0, y0, x1, y1, ...] path.
+ * Ramer-Douglas-Peucker simplification for a flat [x0, y0, x1, y1, ...] path.
  * Keeps freehand strokes compact without changing their visible shape.
  */
 export function simplifyPath(points: readonly number[], tolerance: number): number[] {

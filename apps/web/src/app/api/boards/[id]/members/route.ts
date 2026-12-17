@@ -19,7 +19,7 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-/** GET /api/boards/:id/members — any board member (including viewers). */
+/** GET /api/boards/:id/members: any board member (including viewers). */
 export function GET(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);
@@ -30,7 +30,7 @@ export function GET(request: Request, context: RouteContext) {
   });
 }
 
-/** POST /api/boards/:id/members — invite an existing user (owners only). */
+/** POST /api/boards/:id/members: invite an existing user (owners only). */
 export function POST(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);

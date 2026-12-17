@@ -7,7 +7,7 @@ for (const file of ["../../../.env", "../../.env", ".env"]) {
     try {
       process.loadEnvFile(file);
     } catch {
-      // ignore — env may already be provided
+      // ignore; env may already be provided
     }
     break;
   }

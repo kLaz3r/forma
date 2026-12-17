@@ -3,7 +3,7 @@ import { getSessionUser, type SessionUser } from "./auth";
 
 /**
  * Resolves the authenticated user for an API request. Identity always comes
- * from the server-validated session cookie — never from the request body.
+ * from the server-validated session cookie, never from the request body.
  */
 export async function requireUser(request: Request): Promise<SessionUser> {
   const user = await getSessionUser(request.headers);

@@ -199,7 +199,7 @@ async function main(): Promise<void> {
     await tx.insert(workspaceMembers).values({ workspaceId: workspace.id, userId: user.id, role: "owner" });
     const boardRows = await tx
       .insert(boards)
-      .values({ workspaceId: workspace.id, createdBy: user.id, title: "Product discovery — demo" })
+      .values({ workspaceId: workspace.id, createdBy: user.id, title: "Product discovery (demo)" })
       .returning({ id: boards.id });
     const board = boardRows[0];
     if (!board) throw new Error("Failed to create board");

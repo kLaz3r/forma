@@ -103,7 +103,7 @@ describe("local undo/redo", () => {
     expect(readElement(docA, "a")?.style).toMatchObject({ fill: "#DCFCE7", strokeStyle: "dashed" });
     expect(readElement(docB, "a")).toMatchObject({ x: 500, y: 250 });
 
-    // A undoes only its own move — B's style change stays
+    // A undoes only its own move; B's style change stays
     historyA.undo();
     sync(docA, docB);
     expect(readElement(docA, "a")).toMatchObject({ x: 0, y: 0 });

@@ -18,7 +18,7 @@ import { apiFetch, errorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
 const ROLE_DESCRIPTION: Record<BoardRole, string> = {
-  owner: "Full access — can invite people, change roles and delete the board.",
+  owner: "Full access: can invite people, change roles and delete the board.",
   editor: "Can create, edit and arrange everything on the canvas.",
   viewer: "Can open the board and see live changes, but cannot edit.",
 };

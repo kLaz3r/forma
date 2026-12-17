@@ -10,7 +10,7 @@ import { createBoard, listBoards } from "@/features/boards/server/service";
 export const runtime = "nodejs";
 
 /**
- * GET /api/boards?workspaceId=&page=&limit= — accessible boards, newest
+ * GET /api/boards?workspaceId=&page=&limit= lists accessible boards, newest
  * activity first, paginated.
  */
 export function GET(request: Request) {
@@ -23,7 +23,7 @@ export function GET(request: Request) {
   });
 }
 
-/** POST /api/boards — create a board in a workspace the user belongs to. */
+/** POST /api/boards: create a board in a workspace the user belongs to. */
 export function POST(request: Request) {
   return route(async () => {
     const user = await requireUser(request);

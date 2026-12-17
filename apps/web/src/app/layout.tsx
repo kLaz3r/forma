@@ -7,7 +7,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Forma — Collaborative infinite canvas",
+    default: "Forma: Collaborative infinite canvas",
     template: "%s · Forma",
   },
   description:

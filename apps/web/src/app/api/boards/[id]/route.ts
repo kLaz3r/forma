@@ -20,7 +20,7 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-/** GET /api/boards/:id — board metadata for an authorised member. */
+/** GET /api/boards/:id: board metadata for an authorised member. */
 export function GET(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);
@@ -30,7 +30,7 @@ export function GET(request: Request, context: RouteContext) {
   });
 }
 
-/** PATCH /api/boards/:id — rename (editors and owners). */
+/** PATCH /api/boards/:id: rename (editors and owners). */
 export function PATCH(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);
@@ -42,7 +42,7 @@ export function PATCH(request: Request, context: RouteContext) {
   });
 }
 
-/** DELETE /api/boards/:id — owner only; removes the document and snapshots. */
+/** DELETE /api/boards/:id: owner only; removes the document and snapshots. */
 export function DELETE(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);

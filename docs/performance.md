@@ -12,7 +12,7 @@ page records what was measured, on which hardware, and what was not measured.
   notes 12 %, connectors 10 % (connectors attached to shapes).
 - "move/style commit + propagate" = `moveElements`/`setElementStyle` on a Y.Doc
   with an `update` listener applying the incremental update to a second
-  replica — the work done per throttled drag commit (every ~70 ms during a
+  replica, the work done per throttled drag commit (every ~70 ms during a
   drag) both locally and on a receiving client.
 
 ## Results (single run, representative)

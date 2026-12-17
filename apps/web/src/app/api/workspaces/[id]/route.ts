@@ -30,7 +30,7 @@ export function GET(request: Request, context: RouteContext) {
   });
 }
 
-/** PATCH /api/workspaces/:id — rename (owner only). */
+/** PATCH /api/workspaces/:id: rename (owner only). */
 export function PATCH(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);
@@ -43,7 +43,7 @@ export function PATCH(request: Request, context: RouteContext) {
 }
 
 /**
- * DELETE /api/workspaces/:id — owner only. Deletion cascades to all boards,
+ * DELETE /api/workspaces/:id: owner only. Deletion cascades to all boards,
  * their memberships, documents and snapshots.
  */
 export function DELETE(request: Request, context: RouteContext) {

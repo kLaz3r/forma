@@ -1,4 +1,4 @@
-# ADR 0003 — Persistence: advisory lock, merge-before-write, snapshots
+# ADR 0003: Persistence: advisory lock, merge-before-write, snapshots
 
 ## Status
 Accepted (MVP)
@@ -18,7 +18,7 @@ the last debounce window.
 1. `pg_advisory_xact_lock(hashtext(board_id))` serialises writers per board.
 2. Abort quietly if the board no longer exists.
 3. Read the stored state/version (seed an empty document row if absent).
-4. **Merge before write:** `Y.applyUpdate(liveDoc, storedState)` — updates are
+4. **Merge before write:** `Y.applyUpdate(liveDoc, storedState)`: updates are
    commutative/idempotent, so nothing persisted by another writer can be lost;
    the merge uses an origin that skips store hooks to avoid feedback loops.
 5. Write the re-encoded state with `version = previous + 1` and touch

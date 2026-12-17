@@ -19,7 +19,7 @@ interface RouteContext {
   params: Promise<{ id: string; userId: string }>;
 }
 
-/** PATCH /api/boards/:id/members/:userId — change a member's role (owners only). */
+/** PATCH /api/boards/:id/members/:userId: change a member's role (owners only). */
 export function PATCH(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);
@@ -35,7 +35,7 @@ export function PATCH(request: Request, context: RouteContext) {
   });
 }
 
-/** DELETE /api/boards/:id/members/:userId — remove a member (owners only). */
+/** DELETE /api/boards/:id/members/:userId: remove a member (owners only). */
 export function DELETE(request: Request, context: RouteContext) {
   return route(async () => {
     const user = await requireUser(request);

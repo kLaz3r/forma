@@ -62,7 +62,7 @@ declared at the database level and exercised in
   member list shows them once, flagged `implicit: true`; if they have no
   explicit membership row a synthetic entry is included.
 - Invitations target **existing registered users by email** (normalised to
-  lower case). Membership is created immediately — there is no pending
+  lower case). Membership is created immediately; there is no pending
   invitation state. Unknown emails return 404 with a helpful message; existing
   members return 409.
 
@@ -107,7 +107,7 @@ consequences explicitly.
 ## Indexes and query patterns
 
 - Dashboard / workspace board lists filter on workspace ownership or
-  `board_members.user_id` and sort by `boards.updated_at desc` — covered by
+  `board_members.user_id` and sort by `boards.updated_at desc`, covered by
   `boards_updated_idx`, `boards_workspace_updated_idx` and
   `board_members_user_id_idx`.
 - Board listings are paginated in SQL (`limit`/`offset`, max 50 per page,

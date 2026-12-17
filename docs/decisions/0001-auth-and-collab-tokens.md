@@ -1,4 +1,4 @@
-# ADR 0001 — Better Auth with short-lived board-scoped collaboration tokens
+# ADR 0001: Better Auth with short-lived board-scoped collaboration tokens
 
 ## Status
 Accepted (MVP)
@@ -16,7 +16,7 @@ supplied ids must never be trusted.
   httpOnly cookies validated server-side by `auth.api.getSession`.
 - The web app mints a **short-lived (60 s), board-scoped HS256 JWT** from
   `POST /api/boards/:id/collab-token` after verifying the session and board
-  access. The token contains `sub`, `boardId`, name/email/avatar — **not the
+  access. The token contains `sub`, `boardId`, name/email/avatar, **not the
   role**.
 - The collaboration server verifies the JWT, checks the token's board matches
   the requested document, then re-reads membership/role from Postgres to decide

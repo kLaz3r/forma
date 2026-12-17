@@ -1,4 +1,4 @@
-# ADR 0002 — Yjs document model, fractional z-order and local-only undo
+# ADR 0002: Yjs document model, fractional z-order and local-only undo
 
 ## Status
 Accepted (MVP)

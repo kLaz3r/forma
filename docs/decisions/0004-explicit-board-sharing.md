@@ -1,4 +1,4 @@
-# ADR 0004 — Explicit board sharing, immediate membership invites
+# ADR 0004: Explicit board sharing, immediate membership invites
 
 ## Status
 Accepted (MVP)
@@ -33,11 +33,10 @@ whether invitations can target unregistered emails.
 ## Consequences
 - Every board has an explicit, auditable membership list; the invite flow and
   the access-control E2E test are meaningful without special cases.
-- Workspace members need an explicit invite to open each other's boards —
+- Workspace members need an explicit invite to open each other's boards,
   matching the "private by default" product stance.
 - There is no pending-invitation state or email delivery; inviting someone who
   has not signed up requires them to register first. A `board_invitations`
   table with accept-on-sign-in is the natural follow-up.
-- Managing workspace membership (adding members to a workspace) has no API/UI
-  yet; rows can be inserted directly, and workspace owners already see all
-  boards.
+- Workspace membership is managed from the workspace Members dialog (owner
+  only); workspace owners already see all boards.

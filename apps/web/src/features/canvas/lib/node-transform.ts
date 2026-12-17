@@ -20,7 +20,7 @@ export interface BoxNodeGeometry {
 /**
  * Box elements are rendered as a Konva Group positioned at the box centre
  * with an offset of half the size, so rotation always happens around the
- * centre — matching the world-coordinate model in canvas-core.
+ * centre, matching the world-coordinate model in canvas-core.
  */
 export function boxNodeGeometry(element: BoxElement): BoxNodeGeometry {
   const width = element.width;

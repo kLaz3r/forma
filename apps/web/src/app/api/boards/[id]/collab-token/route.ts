@@ -14,7 +14,7 @@ interface RouteContext {
 }
 
 /**
- * POST /api/boards/:id/collab-token — mints a short-lived, board-scoped token
+ * POST /api/boards/:id/collab-token: mints a short-lived, board-scoped token
  * for the WebSocket handshake. Identity comes from the session; board access
  * is re-verified here, and again by the collaboration server on connect.
  */

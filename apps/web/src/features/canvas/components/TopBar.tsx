@@ -142,7 +142,7 @@ function SaveStatus() {
     testId = "view-only-status";
   } else if (status === "disconnected") {
     icon = <CloudOff className="size-3.5" />;
-    label = "Offline — reconnecting…";
+    label = "Offline. Reconnecting…";
     tone = "text-warning";
   } else if (status === "connecting" || !synced) {
     icon = <Spinner className="size-3.5" />;
