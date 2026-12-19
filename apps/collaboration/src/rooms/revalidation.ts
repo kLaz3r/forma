@@ -1,5 +1,5 @@
 import type { Connection } from "@hocuspocus/server";
-import { resolveBoardAccess, type Database } from "@forma/db";
+import { resolveBoardAccess, resolveGuestBoardAccess, type Database } from "@forma/db";
 import type { ConnectionContext } from "../auth/authenticate";
 
 export interface ConnectionRegistryOptions {
@@ -87,7 +87,9 @@ export class ConnectionRegistry {
       return;
     }
     try {
-      const access = await resolveBoardAccess(this.db, context.userId, documentName);
+      const access = context.guestLinkId
+        ? await resolveGuestBoardAccess(this.db, context.guestLinkId, documentName)
+        : await resolveBoardAccess(this.db, context.userId, documentName);
       if (!access) {
         this.close(connection, "access-revoked");
         this.entries.delete(connection);

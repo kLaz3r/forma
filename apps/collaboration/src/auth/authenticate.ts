@@ -1,5 +1,5 @@
 import { verifyCollabToken } from "@forma/collaboration/auth";
-import { resolveBoardAccess, type Database } from "@forma/db";
+import { resolveBoardAccess, resolveGuestBoardAccess, type Database } from "@forma/db";
 import { canEditBoard, type BoardRole } from "@forma/shared";
 
 export const UUID_PATTERN =
@@ -14,6 +14,10 @@ export interface ConnectionContext {
   avatarUrl: string | null;
   /** Role resolved from the database at authentication time. */
   role: BoardRole;
+  /** "guest" when the connection was authorised by a guest invite link. */
+  kind: "user" | "guest";
+  /** Guest invite link id; revalidated against the database while connected. */
+  guestLinkId?: string;
 }
 
 /**
@@ -61,6 +65,26 @@ export async function authenticateConnection(
     throw new CollabAuthError("board-mismatch", "Token is not valid for this board");
   }
 
+  if (claims.kind === "guest") {
+    if (!claims.guestLinkId || !UUID_PATTERN.test(claims.guestLinkId)) {
+      throw new CollabAuthError("invalid-token", "Invalid guest collaboration token");
+    }
+    const access = await resolveGuestBoardAccess(db, claims.guestLinkId, documentName);
+    if (!access) {
+      throw new CollabAuthError("forbidden", "This guest link is no longer active");
+    }
+    return {
+      userId: claims.sub,
+      boardId: access.boardId,
+      name: claims.name,
+      email: claims.email,
+      avatarUrl: claims.avatarUrl,
+      role: access.role,
+      kind: "guest",
+      guestLinkId: claims.guestLinkId,
+    };
+  }
+
   const access = await resolveBoardAccess(db, claims.sub, documentName);
   if (!access) {
     throw new CollabAuthError("forbidden", "You do not have access to this board");
@@ -72,6 +96,7 @@ export async function authenticateConnection(
     email: claims.email,
     avatarUrl: claims.avatarUrl,
     role: access.role,
+    kind: "user",
   };
 }
 

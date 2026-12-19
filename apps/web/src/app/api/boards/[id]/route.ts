@@ -8,6 +8,7 @@ import {
 } from "@/lib/server/api";
 import { getDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/guard";
+import { requireRequestBoardAccess } from "@/lib/server/board-access";
 import {
   deleteBoard,
   getBoardDetail,
@@ -20,24 +21,27 @@ interface RouteContext {
   params: Promise<{ id: string }>;
 }
 
-/** GET /api/boards/:id: board metadata for an authorised member. */
+/** GET /api/boards/:id: board metadata for an authorised member or guest. */
 export function GET(request: Request, context: RouteContext) {
   return route(async () => {
-    const user = await requireUser(request);
     const { id } = await context.params;
-    const detail = await getBoardDetail(getDb(), user.id, requireUuidParam(id, "Board"));
+    const boardId = requireUuidParam(id, "Board");
+    const db = getDb();
+    const { principal } = await requireRequestBoardAccess(request, db, boardId, "viewer");
+    const detail = await getBoardDetail(db, principal, boardId);
     return jsonOk({ data: detail.board });
   });
 }
 
-/** PATCH /api/boards/:id: rename (editors and owners). */
+/** PATCH /api/boards/:id: rename (editors, owners and guest editors). */
 export function PATCH(request: Request, context: RouteContext) {
   return route(async () => {
-    const user = await requireUser(request);
     const { id } = await context.params;
     const boardId = requireUuidParam(id, "Board");
+    const db = getDb();
+    const { principal } = await requireRequestBoardAccess(request, db, boardId, "editor");
     const input = await parseJsonBody(request, updateBoardSchema);
-    const detail = await renameBoard(getDb(), user.id, boardId, input.title);
+    const detail = await renameBoard(db, principal, boardId, input.title);
     return jsonOk({ data: detail.board });
   });
 }

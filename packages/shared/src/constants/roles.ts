@@ -21,6 +21,14 @@ export type BoardRole = (typeof BOARD_ROLES)[number];
 export const INVITABLE_BOARD_ROLES = ["editor", "viewer"] as const;
 export type InvitableBoardRole = (typeof INVITABLE_BOARD_ROLES)[number];
 
+/**
+ * Invite links come in two flavours:
+ *  - `member`: requires a Forma account; accepting creates board membership.
+ *  - `guest`: can be redeemed without an account as a board-scoped guest.
+ */
+export const INVITE_LINK_KINDS = ["member", "guest"] as const;
+export type InviteLinkKind = (typeof INVITE_LINK_KINDS)[number];
+
 export const BOARD_ROLE_RANK: Record<BoardRole, number> = {
   viewer: 1,
   editor: 2,

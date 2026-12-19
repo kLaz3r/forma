@@ -10,9 +10,10 @@ export const assets = pgTable(
     boardId: uuid("board_id")
       .notNull()
       .references(() => boards.id, { onDelete: "cascade" }),
-    createdBy: varchar("created_by", { length: 256 })
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    // Null for assets uploaded by unauthenticated guests.
+    createdBy: varchar("created_by", { length: 256 }).references(() => users.id, {
+      onDelete: "cascade",
+    }),
     pathname: varchar("pathname", { length: 1024 }).notNull().unique(),
     mimeType: varchar("mime_type", { length: 64 }).notNull(),
     sizeBytes: integer("size_bytes").notNull(),

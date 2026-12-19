@@ -22,6 +22,7 @@ import {
 } from "@forma/canvas-core";
 import {
   boardDocuments,
+  boardInviteLinks,
   boardMembers,
   boardSnapshots,
   boards,
@@ -51,6 +52,8 @@ const W2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const B1 = "11111111-1111-4111-8111-111111111111";
 const B2 = "22222222-2222-4222-8222-222222222222";
 const MISSING_BOARD = "99999999-9999-4999-8999-999999999999";
+const GUEST_EDITOR_LINK = "aaaaaaaa-1111-4111-8111-111111111111";
+const GUEST_VIEWER_LINK = "bbbbbbbb-2222-4222-8222-222222222222";
 
 const PERSISTENCE: PersistenceOptions = {
   snapshotEveryVersions: 2,
@@ -67,6 +70,25 @@ function tokenFor(userId: string, boardId: string, ttlSeconds?: number): Promise
       email: `${userId}@example.com`,
       avatarUrl: null,
       ...(ttlSeconds !== undefined ? { ttlSeconds } : {}),
+    },
+    JWT_SECRET,
+  );
+}
+
+function guestTokenFor(
+  guestId: string,
+  boardId: string,
+  guestLinkId: string,
+  name = "Guest User",
+): Promise<string> {
+  return signCollabToken(
+    {
+      userId: guestId,
+      boardId,
+      name,
+      email: "",
+      avatarUrl: null,
+      guestLinkId,
     },
     JWT_SECRET,
   );
@@ -224,6 +246,25 @@ async function seed(): Promise<void> {
     { boardId: B1, userId: "u3", role: "viewer" },
     { boardId: B2, userId: "u4", role: "owner" },
   ]);
+  await db.insert(boardInviteLinks).values([
+    {
+      id: GUEST_EDITOR_LINK,
+      boardId: B1,
+      token: "guest-editor-link-token",
+      role: "editor",
+      kind: "guest",
+      createdBy: "u1",
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    },
+    {
+      id: GUEST_VIEWER_LINK,
+      boardId: B1,
+      token: "guest-viewer-link-token",
+      role: "viewer",
+      kind: "guest",
+      createdBy: "u1",
+    },
+  ]);
 }
 
 beforeAll(async () => {
@@ -330,6 +371,41 @@ describe("collaboration server: authorisation", () => {
     }
   });
 
+  it("authenticates guest links with their link role and rejects revoked or expired links", async () => {
+    const editorToken = await guestTokenFor("guest-1", B1, GUEST_EDITOR_LINK);
+    const viewerToken = await guestTokenFor("guest-2", B1, GUEST_VIEWER_LINK);
+    const editor = connectClient({ boardId: B1, token: editorToken });
+    const viewer = connectClient({ boardId: B1, token: viewerToken });
+    await waitFor(
+      () => editor.state.synced && viewer.state.synced,
+      "guest clients to sync",
+    );
+    expect(editor.scopes).toContain("read-write");
+    expect(viewer.scopes).toContain("readonly");
+
+    // A guest link cannot be used as a member token or on another board.
+    const mismatched = connectClient({ boardId: B2, token: editorToken });
+    await waitFor(() => mismatched.authFailures.length > 0, "guest board mismatch");
+    expect(mismatched.authFailures[0]).toBe("board-mismatch");
+
+    // Revoking the guest link closes open connections and rejects reconnects.
+    await db.delete(boardInviteLinks).where(eq(boardInviteLinks.id, GUEST_EDITOR_LINK));
+    await handle.registry.revalidateBoard(B1);
+    await waitFor(
+      () => editor.authFailures.includes("forbidden"),
+      "guest rejected after link revocation",
+    );
+
+    // Expired guest links are rejected at connect time.
+    await db
+      .update(boardInviteLinks)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(boardInviteLinks.id, GUEST_VIEWER_LINK));
+    const expired = connectClient({ boardId: B1, token: viewerToken });
+    await waitFor(() => expired.authFailures.length > 0, "expired guest link rejected");
+    expect(expired.authFailures[0]).toBe("forbidden");
+  });
+
   it("gives workspace owners implicit owner access to boards in their workspace", async () => {
     const extraBoardId = "33333333-3333-4333-8333-333333333333";
     await db
@@ -383,6 +459,31 @@ describe("collaboration server: real-time editing", () => {
         element.style.stroke === "#DC2626"
       );
     }, "persisted document to contain merged state");
+  });
+
+  it("syncs live edits bidirectionally between an account owner and a guest editor", async () => {
+    const owner = await connectSynced(B1, "u1");
+    const guestToken = await guestTokenFor("guest-editor-1", B1, GUEST_EDITOR_LINK, "Guest Sketch");
+    const guest = connectClient({ boardId: B1, token: guestToken });
+    await waitFor(() => guest.state.synced, "guest client to sync");
+    expect(guest.scopes).toContain("read-write");
+
+    createElement(
+      guest.doc,
+      createShapeElement("rectangle", { id: "guest-rect", x: 20, y: 30, z: "a0" }),
+    );
+    await waitFor(
+      () => readElement(owner.doc, "guest-rect") !== null,
+      "owner to receive guest creation",
+    );
+
+    moveElements(owner.doc, [{ id: "guest-rect", x: 180, y: 140 }]);
+    await waitFor(() => xOf(readElement(guest.doc, "guest-rect")) === 180, "guest to receive owner move");
+
+    await waitFor(async () => {
+      const persisted = await persistedDoc(B1);
+      return xOf(readElement(persisted, "guest-rect")) === 180;
+    }, "guest edit persisted");
   });
 
   it("enforces read-only permissions on the server for viewers", async () => {

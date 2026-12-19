@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Check,
@@ -30,7 +31,7 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useTheme } from "@/components/theme-provider";
 import { CommandPaletteButton } from "@/features/command-palette/command-palette";
-import { Avatar, Spinner } from "@/components/ui/primitives";
+import { Avatar, Badge, Spinner } from "@/components/ui/primitives";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { UserMenu } from "@/features/shell/components/app-header";
 import { apiFetch, errorMessage } from "@/lib/api-client";
@@ -355,9 +356,44 @@ function ExportMenu({ board }: { board: BoardDto }) {
   );
 }
 
+function GuestControls({ boardId, name }: { boardId: string; name: string }) {
+  const router = useRouter();
+  const [leaving, setLeaving] = React.useState(false);
+
+  async function leave() {
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      await apiFetch("/api/guests/leave", { method: "POST", json: { boardId } });
+    } catch {
+      // Clearing the local cookie is best-effort; navigating away is enough.
+    }
+    router.push("/");
+    router.refresh();
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <Badge variant="outline" data-testid="guest-badge" title={`Guest: ${name}`}>
+        Guest · {name}
+      </Badge>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={leaving}
+        onClick={() => void leave()}
+        data-testid="guest-leave-button"
+      >
+        Leave
+      </Button>
+    </div>
+  );
+}
+
 export function TopBar({ board, user }: { board: BoardDto; user: UserDto }) {
   const boardRole = useCanvasStore((state) => state.boardRole);
   const canEdit = useCanvasStore((state) => state.canEdit);
+  const isGuest = useCanvasStore((state) => state.isGuest);
   const [shareOpen, setShareOpen] = React.useState(false);
   const [historyOpen, setHistoryOpen] = React.useState(false);
 
@@ -371,9 +407,12 @@ export function TopBar({ board, user }: { board: BoardDto; user: UserDto }) {
 
   return (
     <header className="relative z-panel flex h-14 shrink-0 items-center gap-2 border-b border-border bg-card/95 px-2.5 backdrop-blur sm:px-3">
-      <SimpleTooltip label={`Back to ${board.workspaceName}`}>
+      <SimpleTooltip label={isGuest ? "Back to Forma home" : `Back to ${board.workspaceName}`}>
         <Button variant="ghost" size="icon-sm" asChild className="text-muted-foreground">
-          <Link href={`/workspaces/${board.workspaceId}`} aria-label={`Back to ${board.workspaceName}`}>
+          <Link
+            href={isGuest ? "/" : `/workspaces/${board.workspaceId}`}
+            aria-label={isGuest ? "Back to Forma home" : `Back to ${board.workspaceName}`}
+          >
             <ArrowLeft />
           </Link>
         </Button>
@@ -381,7 +420,7 @@ export function TopBar({ board, user }: { board: BoardDto; user: UserDto }) {
       <div className="flex min-w-0 items-center gap-1.5">
         <BoardTitle board={board} />
         <span className="hidden truncate text-xs text-muted-foreground lg:inline">
-          in {board.workspaceName}
+          {isGuest ? "guest access" : `in ${board.workspaceName}`}
         </span>
       </div>
 
@@ -399,19 +438,25 @@ export function TopBar({ board, user }: { board: BoardDto; user: UserDto }) {
           <History />
           <span className="hidden md:inline">History</span>
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShareOpen(true)}
-          data-testid="share-button"
-        >
-          <Share2 />
-          <span className="hidden sm:inline">Share</span>
-        </Button>
+        {!isGuest || canManage ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShareOpen(true)}
+            data-testid="share-button"
+          >
+            <Share2 />
+            <span className="hidden sm:inline">Share</span>
+          </Button>
+        ) : null}
         <ExportMenu board={board} />
-        <CommandPaletteButton className="hidden sm:inline-flex" />
+        {!isGuest ? <CommandPaletteButton className="hidden sm:inline-flex" /> : null}
         <ThemeToggle />
-        <UserMenu user={userDto} />
+        {isGuest ? (
+          <GuestControls boardId={board.id} name={user.name} />
+        ) : (
+          <UserMenu user={userDto} />
+        )}
       </div>
 
       {historyOpen ? (
@@ -424,6 +469,7 @@ export function TopBar({ board, user }: { board: BoardDto; user: UserDto }) {
           board={board}
           currentUserId={user.id}
           canManage={canManage}
+          guestMode={isGuest}
         />
       ) : null}
     </header>

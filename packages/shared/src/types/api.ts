@@ -1,4 +1,9 @@
-import type { BoardRole, InvitableBoardRole, WorkspaceRole } from "../constants/roles";
+import type {
+  BoardRole,
+  InvitableBoardRole,
+  InviteLinkKind,
+  WorkspaceRole,
+} from "../constants/roles";
 
 export const API_ERROR_CODES = [
   "BAD_REQUEST",
@@ -175,6 +180,7 @@ export interface BoardInviteLinkDto {
   boardId: string;
   token: string;
   role: InvitableBoardRole;
+  kind: InviteLinkKind;
   expiresAt: string | null;
   createdAt: string;
 }
@@ -185,7 +191,16 @@ export interface BoardInvitePreviewDto {
   boardTitle: string;
   workspaceName: string;
   role: InvitableBoardRole;
+  kind: InviteLinkKind;
   expiresAt: string | null;
+}
+
+/** A guest session created by redeeming a guest invite link. */
+export interface GuestSessionDto {
+  guestId: string;
+  name: string;
+  boardId: string;
+  role: BoardRole;
 }
 
 /** Metadata for a point-in-time board snapshot (version history entry). */
@@ -211,6 +226,10 @@ export interface CollabTokenClaims {
   name: string;
   email: string;
   avatarUrl: string | null;
+  /** Absent or "user" for account holders; "guest" for guest-link sessions. */
+  kind?: "user" | "guest";
+  /** Guest invite link id that authorises a guest connection. */
+  guestLinkId?: string;
   iat?: number;
   exp?: number;
   iss?: string;

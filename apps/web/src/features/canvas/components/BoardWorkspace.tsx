@@ -69,6 +69,7 @@ function BoardSurface({ board, user }: { board: BoardDto; user: UserDto }) {
   const runtime = useBoardRuntime();
   const accessRevoked = useCanvasStore((state) => state.accessRevoked);
   const canEdit = useCanvasStore((state) => state.canEdit);
+  const isGuest = useCanvasStore((state) => state.isGuest);
   const router = useRouter();
   const surfaceRef = React.useRef<HTMLDivElement>(null);
   const dragDepthRef = React.useRef(0);
@@ -217,10 +218,10 @@ function BoardSurface({ board, user }: { board: BoardDto; user: UserDto }) {
         <ToolPalette />
         <ContextToolbar />
         <div className="absolute right-3 top-3 z-toolbar flex items-start gap-2 sm:right-4">
-          <ComponentsPanel />
+          {!isGuest ? <ComponentsPanel /> : null}
           <LayersPanel />
         </div>
-        <SaveComponentDialog />
+        {!isGuest ? <SaveComponentDialog /> : null}
         <BoardSearch />
         <Minimap />
         <ZoomControls />
@@ -249,11 +250,11 @@ function BoardSurface({ board, user }: { board: BoardDto; user: UserDto }) {
               <Button
                 className="mt-5 w-full"
                 onClick={() => {
-                  router.push("/dashboard");
+                  router.push(isGuest ? "/" : "/dashboard");
                   router.refresh();
                 }}
               >
-                Back to dashboard
+                {isGuest ? "Back to home" : "Back to dashboard"}
               </Button>
             </div>
           </div>
@@ -271,10 +272,12 @@ export function BoardWorkspace({
   board,
   user,
   collabUrl,
+  isGuest = false,
 }: {
   board: BoardDto;
   user: UserDto;
   collabUrl: string;
+  isGuest?: boolean;
 }) {
   const { runtime } = useBoardConnection({
     boardId: board.id,
@@ -282,11 +285,12 @@ export function BoardWorkspace({
     collabUrl,
     user,
     role: board.role,
+    isGuest,
   });
   return (
     <BoardRuntimeProvider value={runtime}>
       <BoardSurface board={board} user={user} />
-      <CommandPalette />
+      {!isGuest ? <CommandPalette /> : null}
     </BoardRuntimeProvider>
   );
 }

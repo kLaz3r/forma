@@ -181,6 +181,7 @@ export function ContextToolbar() {
   const croppingId = useCanvasStore((state) => state.croppingId);
   const setCroppingId = useCanvasStore((state) => state.setCroppingId);
   const setSaveComponentOpen = useCanvasStore((state) => state.setSaveComponentOpen);
+  const isGuest = useCanvasStore((state) => state.isGuest);
   const elements = useDocElements(runtime.doc);
 
   const selected = React.useMemo(
@@ -557,18 +558,20 @@ export function ContextToolbar() {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <SimpleTooltip label="Save selection to shape library">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Save selection to shape library"
-          data-testid="save-component"
-          className="text-muted-foreground"
-          onClick={() => setSaveComponentOpen(true)}
-        >
-          <PackagePlus />
-        </Button>
-      </SimpleTooltip>
+      {!isGuest ? (
+        <SimpleTooltip label="Save selection to shape library">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Save selection to shape library"
+            data-testid="save-component"
+            className="text-muted-foreground"
+            onClick={() => setSaveComponentOpen(true)}
+          >
+            <PackagePlus />
+          </Button>
+        </SimpleTooltip>
+      ) : null}
       {selected.length >= 2 ? (
         <SimpleTooltip label="Group (Ctrl/⌘ G)">
           <Button

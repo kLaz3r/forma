@@ -5,7 +5,7 @@ import { applyDocumentState } from "@forma/collaboration";
 import { boardDocuments, boardSnapshots, type Database } from "@forma/db";
 import { LIMITS, type BoardSnapshotDto } from "@forma/shared";
 import { ApiError } from "@/lib/server/api";
-import { requireBoardAccess } from "@/lib/server/board-access";
+import { requireBoardAccessForActor, type BoardActor } from "@/lib/server/board-access";
 import { toIso } from "@/lib/server/dates";
 
 interface SnapshotRow {
@@ -35,10 +35,10 @@ function decodeSnapshotElements(state: Uint8Array): CanvasElement[] {
 /** Lists snapshot metadata for a board, newest first (any board member). */
 export async function listBoardSnapshots(
   db: Database,
-  userId: string,
+  actor: BoardActor,
   boardId: string,
 ): Promise<BoardSnapshotDto[]> {
-  await requireBoardAccess(db, userId, boardId, "viewer");
+  await requireBoardAccessForActor(db, actor, boardId, "viewer");
   const rows = await db
     .select({
       id: boardSnapshots.id,
@@ -79,11 +79,11 @@ async function findSnapshot(
 /** Returns a snapshot's metadata and decoded elements (any board member). */
 export async function getBoardSnapshot(
   db: Database,
-  userId: string,
+  actor: BoardActor,
   boardId: string,
   snapshotId: string,
 ): Promise<BoardSnapshotDetail> {
-  await requireBoardAccess(db, userId, boardId, "viewer");
+  await requireBoardAccessForActor(db, actor, boardId, "viewer");
   const row = await findSnapshot(db, boardId, snapshotId);
   return {
     snapshot: toDto(row),
@@ -100,11 +100,11 @@ export async function getBoardSnapshot(
  */
 export async function restoreBoardSnapshot(
   db: Database,
-  userId: string,
+  actor: BoardActor,
   boardId: string,
   snapshotId: string,
 ): Promise<BoardSnapshotDetail> {
-  await requireBoardAccess(db, userId, boardId, "editor");
+  await requireBoardAccessForActor(db, actor, boardId, "editor");
   const snapshot = await findSnapshot(db, boardId, snapshotId);
   const elements = decodeSnapshotElements(snapshot.state);
 

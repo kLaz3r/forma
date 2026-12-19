@@ -15,11 +15,14 @@ export default async function InvitePage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
+  const result = await getBoardInvitePreview(getDb(), token);
+  if (result.ok && result.preview.kind === "guest") {
+    redirect(`/guest/${encodeURIComponent(token)}`);
+  }
   const user = await getServerSessionUser();
   if (!user) {
     redirect(`/sign-in?next=${encodeURIComponent(`/invite/${token}`)}`);
   }
-  const result = await getBoardInvitePreview(getDb(), token);
   if (!result.ok) {
     return (
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col items-center justify-center px-4">

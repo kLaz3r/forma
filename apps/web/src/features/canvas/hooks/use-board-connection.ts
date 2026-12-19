@@ -20,6 +20,7 @@ export interface UseBoardConnectionOptions {
   collabUrl: string;
   user: UserDto;
   role: BoardRole;
+  isGuest?: boolean;
 }
 
 interface ConnectionResources {
@@ -42,6 +43,7 @@ export function useBoardConnection({
   collabUrl,
   user,
   role,
+  isGuest = false,
 }: UseBoardConnectionOptions) {
   const resourcesRef = React.useRef<ConnectionResources | null>(null);
 
@@ -85,6 +87,7 @@ export function useBoardConnection({
     const store = useCanvasStore.getState();
     store.reset();
     store.setBoardRole(role);
+    store.setIsGuest(isGuest);
     store.setCanEdit(role !== "viewer");
     const selfUser = createPresenceUser({ id: user.id, name: user.name, avatarUrl: user.avatarUrl });
     useCanvasStore.getState().setSelfUser(selfUser);
@@ -280,7 +283,7 @@ export function useBoardConnection({
       connection.destroy();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boardId, collabUrl, user.id, user.name, user.avatarUrl, role]);
+  }, [boardId, collabUrl, user.id, user.name, user.avatarUrl, role, isGuest]);
 
   return { runtime, doc, history };
 }

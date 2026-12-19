@@ -26,6 +26,13 @@ Built as a focused full-stack project: **Next.js 16 + React 19 + TypeScript
   WebSocket server, live cursors and presence via awareness, save
   acknowledgements, connection status, automatic reconnect, access revocation
   that takes effect on open connections.
+- **Guest access**: visitors can start a new board as a guest from the landing
+  page without creating an account, or join an existing board via a
+  board-scoped guest link (editor or viewer, with expiry). Guests pick a
+  display name and appear in presence with live cursors and edits; guest
+  editors can use the full editor (including image uploads), guest board
+  creators can create and revoke guest links, and all guest access is lost
+  immediately when a link is revoked or expires.
 - **Security**: Better Auth sessions validated server-side, explicit board
   membership with owner/editor/viewer roles, short-lived board-scoped tokens
   for WebSockets, server-side role checks at connect and periodically while
@@ -70,8 +77,8 @@ Built as a focused full-stack project: **Next.js 16 + React 19 + TypeScript
 - **Dashboard and sharing**: board templates (brainstorm, kanban, retro,
   flowchart), real SVG board thumbnails, URL-synced search/sort/favourites/
   archive filters, pagination, duplicate boards, move boards between
-  workspaces, shareable invite links, account settings (profile and password)
-  and version-history previews.
+  workspaces, shareable member invite links and guest links, account settings
+  (profile and password) and version-history previews.
 
 ## Repository layout
 

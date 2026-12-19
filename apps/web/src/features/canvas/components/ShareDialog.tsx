@@ -9,6 +9,7 @@ import type {
   BoardMemberDto,
   BoardRole,
   InvitableBoardRole,
+  InviteLinkKind,
   InvitationCreatedDto,
   InvitationDto,
   InvitationStatus,
@@ -89,12 +90,14 @@ export function ShareDialog({
   board,
   currentUserId,
   canManage,
+  guestMode = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   board: BoardDto;
   currentUserId: string;
   canManage: boolean;
+  guestMode?: boolean;
 }) {
   const [members, setMembers] = React.useState<BoardMemberDto[]>([]);
   const [loading, setLoading] = React.useState(false);
@@ -107,6 +110,7 @@ export function ShareDialog({
   const [links, setLinks] = React.useState<BoardInviteLinkDto[]>([]);
   const [linksLoading, setLinksLoading] = React.useState(false);
   const [linkRole, setLinkRole] = React.useState<InvitableBoardRole>("editor");
+  const [linkKind, setLinkKind] = React.useState<InviteLinkKind>("member");
   const [linkExpiry, setLinkExpiry] = React.useState("7");
   const [linkBusy, setLinkBusy] = React.useState(false);
   const [linkError, setLinkError] = React.useState<string | null>(null);
@@ -166,16 +170,17 @@ export function ShareDialog({
     setRole("editor");
     setLinkError(null);
     setLinkRole("editor");
+    setLinkKind(guestMode ? "guest" : "member");
     setLinkExpiry("7");
     setInviteUrls({});
-    void loadMembers();
-  }, [open, loadMembers]);
+    if (!guestMode) void loadMembers();
+  }, [open, guestMode, loadMembers]);
 
   React.useEffect(() => {
     if (!open || !canManage) return;
     void loadLinks();
-    void loadInvitations();
-  }, [open, canManage, loadLinks, loadInvitations]);
+    if (!guestMode) void loadInvitations();
+  }, [open, canManage, guestMode, loadLinks, loadInvitations]);
 
   async function handleCreateLink() {
     if (linkBusy) return;
@@ -186,7 +191,11 @@ export function ShareDialog({
         `/api/boards/${board.id}/invite-links`,
         {
           method: "POST",
-          json: { role: linkRole, expiresInDays: Number(linkExpiry) },
+          json: {
+            role: linkRole,
+            kind: guestMode ? "guest" : linkKind,
+            expiresInDays: Number(linkExpiry),
+          },
         },
       );
       setLinks((current) => [response.data, ...current]);
@@ -212,7 +221,8 @@ export function ShareDialog({
   }
 
   async function handleCopyInviteLink(link: BoardInviteLinkDto) {
-    const url = `${window.location.origin}/invite/${link.token}`;
+    const path = link.kind === "guest" ? "guest" : "invite";
+    const url = `${window.location.origin}/${path}/${link.token}`;
     try {
       await navigator.clipboard.writeText(url);
       toast.success("Invite link copied to clipboard.");
@@ -361,12 +371,19 @@ export function ShareDialog({
         <DialogHeader>
           <DialogTitle>Share “{board.title}”</DialogTitle>
           <DialogDescription>
-            People with access can open this board. Editors can change the canvas; viewers can
-            follow along in real time.
+            {guestMode
+              ? "Share this guest board with a link. Guests join with just a display name and collaborate in real time."
+              : "People with access can open this board. Editors can change the canvas; viewers can follow along in real time. Guest links let people join without an account."}
           </DialogDescription>
         </DialogHeader>
 
-        {canManage ? (
+        {guestMode ? (
+          <p className="rounded-lg border border-border bg-surface-subtle px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+            {canManage
+              ? "Create a guest link below and send it to anyone you want on the board. You can revoke links at any time."
+              : "Only the board creator can manage guest links."}
+          </p>
+        ) : canManage ? (
           <form onSubmit={handleInvite} className="space-y-2" noValidate>
             <Label htmlFor="invite-email">Invite by email</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -414,7 +431,7 @@ export function ShareDialog({
           </p>
         )}
 
-        {canManage && (invitations.length > 0 || invitationsLoading) ? (
+        {!guestMode && canManage && (invitations.length > 0 || invitationsLoading) ? (
           <div
             className="space-y-2 rounded-xl border border-border p-3"
             data-testid="board-invitations-list"
@@ -516,6 +533,18 @@ export function ShareDialog({
               {linksLoading ? <Spinner className="size-3.5" /> : null}
             </div>
             <div className="flex flex-col gap-2 sm:flex-row">
+              {!guestMode ? (
+                <select
+                  aria-label="Type of invite link"
+                  value={linkKind}
+                  onChange={(event) => setLinkKind(event.target.value as InviteLinkKind)}
+                  className="h-8 rounded-md border border-input bg-card px-2 text-xs font-medium text-foreground shadow-xs focus-visible:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
+                  data-testid="invite-link-kind"
+                >
+                  <option value="member">Member link</option>
+                  <option value="guest">Guest link</option>
+                </select>
+              ) : null}
               <select
                 aria-label="Role for invite link"
                 value={linkRole}
@@ -557,16 +586,19 @@ export function ShareDialog({
                   <li
                     key={link.id}
                     data-testid="invite-link-item"
+                    data-kind={link.kind}
                     className="flex items-center gap-2 rounded-lg border border-border bg-surface-subtle px-2.5 py-2 text-xs"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-foreground">
-                        {ROLE_LABEL[link.role]} ·{" "}
+                        {link.kind === "guest" ? "Guest" : "Member"} · {ROLE_LABEL[link.role]} ·{" "}
                         {link.expiresAt
                           ? `expires ${new Date(link.expiresAt).toLocaleDateString()}`
                           : "never expires"}
                       </p>
-                      <p className="truncate text-muted-foreground">{`/invite/${link.token}`}</p>
+                      <p className="truncate text-muted-foreground">
+                        {`/${link.kind === "guest" ? "guest" : "invite"}/${link.token}`}
+                      </p>
                     </div>
                     <Button
                       type="button"
@@ -592,12 +624,15 @@ export function ShareDialog({
               </ul>
             ) : !linksLoading ? (
               <p className="text-xs text-muted-foreground">
-                Share a link that lets anyone with a Forma account join this board.
+                {guestMode
+                  ? "No guest links yet. Create one and share it to invite collaborators."
+                  : "Member links require a Forma account. Guest links let anyone with the link collaborate in real time without signing up."}
               </p>
             ) : null}
           </div>
         ) : null}
 
+        {!guestMode ? (
         <div className="rounded-xl border border-border">
           <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs font-medium text-muted-foreground">
             <Users className="size-3.5" /> People with access
@@ -676,16 +711,21 @@ export function ShareDialog({
             </ul>
           )}
         </div>
+        ) : null}
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className={cn("text-xs text-muted-foreground", !canManage && "sm:max-w-[60%]")}>
-            {canManage
-              ? "Changes to access apply immediately, including to people already on the board."
-              : "Ask a board owner if you need different permissions."}
+            {guestMode
+              ? "Guest links can be revoked at any time; changes apply immediately."
+              : canManage
+                ? "Changes to access apply immediately, including to people already on the board."
+                : "Ask a board owner if you need different permissions."}
           </p>
-          <Button variant="outline" size="sm" onClick={() => void handleCopyLink()}>
-            <Link2 /> Copy board link
-          </Button>
+          {!guestMode ? (
+            <Button variant="outline" size="sm" onClick={() => void handleCopyLink()}>
+              <Link2 /> Copy board link
+            </Button>
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>

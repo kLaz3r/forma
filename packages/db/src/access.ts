@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import type { BoardRole, WorkspaceRole } from "@forma/shared";
 import type { Database } from "./client";
-import { boardMembers, boards } from "./schema/boards";
+import { boardInviteLinks, boardMembers, boards } from "./schema/boards";
 import { workspaceMembers, workspaces } from "./schema/workspaces";
 
 export interface BoardAccess {
@@ -12,6 +12,70 @@ export interface BoardAccess {
   createdBy: string;
   createdAt: Date;
   role: BoardRole;
+}
+
+/**
+ * An authenticated board participant: either a signed-in user or an
+ * unauthenticated guest holding a board-scoped guest invite link session.
+ */
+export type BoardPrincipal =
+  | { kind: "user"; userId: string }
+  | { kind: "guest"; guestId: string; linkId: string; name: string };
+
+/** Guest access is authorised by an active (unexpired) guest invite link. */
+export async function resolveGuestBoardAccess(
+  db: Database,
+  linkId: string,
+  boardId: string,
+): Promise<BoardAccess | null> {
+  const rows = await db
+    .select({
+      boardId: boards.id,
+      workspaceId: boards.workspaceId,
+      workspaceOwnerId: workspaces.ownerId,
+      title: boards.title,
+      createdBy: boards.createdBy,
+      createdAt: boards.createdAt,
+      linkRole: boardInviteLinks.role,
+      expiresAt: boardInviteLinks.expiresAt,
+    })
+    .from(boardInviteLinks)
+    .innerJoin(boards, eq(boards.id, boardInviteLinks.boardId))
+    .innerJoin(workspaces, eq(workspaces.id, boards.workspaceId))
+    .where(
+      and(
+        eq(boardInviteLinks.id, linkId),
+        eq(boardInviteLinks.boardId, boardId),
+        eq(boardInviteLinks.kind, "guest"),
+      ),
+    )
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) return null;
+  const role: BoardRole =
+    row.linkRole === "owner" ? "owner" : row.linkRole === "viewer" ? "viewer" : "editor";
+  return {
+    boardId: row.boardId,
+    workspaceId: row.workspaceId,
+    workspaceOwnerId: row.workspaceOwnerId,
+    title: row.title,
+    createdBy: row.createdBy,
+    createdAt: row.createdAt,
+    role,
+  };
+}
+
+/** Effective board access for either an account or a guest principal. */
+export async function resolvePrincipalBoardAccess(
+  db: Database,
+  principal: BoardPrincipal,
+  boardId: string,
+): Promise<BoardAccess | null> {
+  if (principal.kind === "guest") {
+    return resolveGuestBoardAccess(db, principal.linkId, boardId);
+  }
+  return resolveBoardAccess(db, principal.userId, boardId);
 }
 
 /**

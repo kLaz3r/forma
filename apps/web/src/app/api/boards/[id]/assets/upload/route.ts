@@ -1,8 +1,7 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { ApiError, jsonOk, requireUuidParam, route } from "@/lib/server/api";
 import { getDb } from "@/lib/server/db";
-import { requireUser } from "@/lib/server/guard";
-import { requireBoardAccess } from "@/lib/server/board-access";
+import { boardPrincipalKey, requireRequestBoardAccess } from "@/lib/server/board-access";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import {
   ALLOWED_ASSET_CONTENT_TYPES,
@@ -19,11 +18,14 @@ interface RouteContext {
 /** POST /api/boards/:id/assets/upload: Vercel Blob client-upload token route. */
 export function POST(request: Request, context: RouteContext) {
   return route(async () => {
-    const user = await requireUser(request);
     const { id } = await context.params;
     const boardId = requireUuidParam(id, "Board");
-    await enforceRateLimit(`asset-upload:${user.id}`, { limit: 60, windowMs: 60_000 });
-    await requireBoardAccess(getDb(), user.id, boardId, "editor");
+    const db = getDb();
+    const { principal } = await requireRequestBoardAccess(request, db, boardId, "editor");
+    await enforceRateLimit(`asset-upload:${boardPrincipalKey(principal)}`, {
+      limit: 60,
+      windowMs: 60_000,
+    });
     if (getAssetStorageDriver() !== "vercel-blob") {
       throw new ApiError(400, "BAD_REQUEST", "Vercel Blob is not configured.");
     }
@@ -55,7 +57,10 @@ export function POST(request: Request, context: RouteContext) {
           allowedContentTypes: [...ALLOWED_ASSET_CONTENT_TYPES],
           maximumSizeInBytes: ASSET_MAX_BYTES,
           addRandomSuffix: true,
-          tokenPayload: JSON.stringify({ userId: user.id, boardId }),
+          tokenPayload: JSON.stringify({
+            userKey: boardPrincipalKey(principal),
+            boardId,
+          }),
         };
       },
       onUploadCompleted: async () => {},

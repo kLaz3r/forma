@@ -51,6 +51,8 @@ export interface CanvasUiState {
   accessRevoked: string | null;
   /** Board role from the page load, used for management UI (share dialog). */
   boardRole: "owner" | "editor" | "viewer";
+  /** True when the session belongs to an unauthenticated guest invite link. */
+  isGuest: boolean;
   status: TransportStatus;
   synced: boolean;
   scope: AccessScope | null;
@@ -94,6 +96,7 @@ export interface CanvasUiState {
   setCanEdit: (canEdit: boolean) => void;
   setAccessRevoked: (message: string | null) => void;
   setBoardRole: (role: "owner" | "editor" | "viewer") => void;
+  setIsGuest: (isGuest: boolean) => void;
   setStatus: (status: TransportStatus) => void;
   setSynced: (synced: boolean) => void;
   setScope: (scope: AccessScope | null) => void;
@@ -129,6 +132,7 @@ const INITIAL = {
   canEdit: false,
   accessRevoked: null as string | null,
   boardRole: "viewer" as const,
+  isGuest: false,
   status: "connecting" as TransportStatus,
   synced: false,
   scope: null as AccessScope | null,
@@ -203,6 +207,7 @@ export const useCanvasStore = create<CanvasUiState>()((set, get) => ({
     set(canEdit ? { canEdit } : { canEdit, croppingId: null, editingId: null }),
   setAccessRevoked: (accessRevoked) => set({ accessRevoked }),
   setBoardRole: (boardRole) => set({ boardRole }),
+  setIsGuest: (isGuest) => set({ isGuest }),
   setStatus: (status) => set({ status }),
   setSynced: (synced) => set({ synced }),
   setScope: (scope) => set({ scope }),

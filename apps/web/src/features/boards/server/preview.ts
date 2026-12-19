@@ -3,7 +3,7 @@ import * as Y from "yjs";
 import { materializeElements, serializeSvg } from "@forma/canvas-core";
 import { applyDocumentState } from "@forma/collaboration";
 import { boardDocuments, type Database } from "@forma/db";
-import { requireBoardAccess } from "@/lib/server/board-access";
+import { requireBoardAccessForActor, type BoardActor } from "@/lib/server/board-access";
 
 /**
  * Renders the persisted board document as a compact SVG thumbnail for the
@@ -12,10 +12,10 @@ import { requireBoardAccess } from "@/lib/server/board-access";
  */
 export async function getBoardPreviewSvg(
   db: Database,
-  userId: string,
+  actor: BoardActor,
   boardId: string,
 ): Promise<string> {
-  await requireBoardAccess(db, userId, boardId, "viewer");
+  await requireBoardAccessForActor(db, actor, boardId, "viewer");
   const rows = await db
     .select({ state: boardDocuments.state })
     .from(boardDocuments)

@@ -15,7 +15,12 @@ import { createEmptyDocumentState } from "@forma/collaboration";
 import { createElements, initDocument, materializeElements } from "@forma/canvas-core";
 import type { BoardDto, BoardRole, BoardTemplateId, Page } from "@forma/shared";
 import { ApiError } from "@/lib/server/api";
-import { requireBoardAccess } from "@/lib/server/board-access";
+import {
+  requireBoardAccess,
+  requireBoardAccessForActor,
+  toBoardPrincipal,
+  type BoardActor,
+} from "@/lib/server/board-access";
 import { notifyBoardAccessChanged } from "@/lib/server/collab-notify";
 import { copyStoredAsset, deleteStoredAssets } from "@/lib/server/asset-storage";
 import { listBoardAssetPathnames } from "./assets";
@@ -39,18 +44,13 @@ interface BoardRow {
   updated_at: Date | string;
 }
 
-function effectiveRole(row: BoardRow, userId: string): BoardRole {
-  if (row.owner_id === userId) return "owner";
-  return row.member_role ?? "viewer";
-}
-
-function toDto(row: BoardRow, userId: string): BoardDto {
+function toDto(row: BoardRow, role: BoardRole): BoardDto {
   return {
     id: row.id,
     workspaceId: row.workspace_id,
     workspaceName: row.workspace_name,
     title: row.title,
-    role: effectiveRole(row, userId),
+    role,
     createdById: row.created_by,
     createdByName: row.created_by_name,
     memberCount: row.member_count,
@@ -162,7 +162,11 @@ export async function listBoards(
   `);
   const total = countResult.rows[0]?.total ?? 0;
   return {
-    data: rowsResult.rows.map((row) => toDto(row, userId)),
+    data: rowsResult.rows.map((row) => {
+      const role: BoardRole =
+        row.owner_id === userId ? "owner" : ((row.member_role ?? "viewer") as BoardRole);
+      return toDto(row, role);
+    }),
     pagination: {
       page: options.page,
       limit: options.limit,
@@ -177,7 +181,11 @@ export interface BoardDetail {
   access: BoardAccess;
 }
 
-async function boardRow(db: Database, userId: string, boardId: string): Promise<BoardRow | null> {
+async function boardRow(
+  db: Database,
+  favoriteKey: string,
+  boardId: string,
+): Promise<BoardRow | null> {
   const result = await db.execute<BoardRow & Record<string, unknown>>(sql`
     select
       b.id,
@@ -191,7 +199,7 @@ async function boardRow(db: Database, userId: string, boardId: string): Promise<
       ${MEMBER_COUNT_SQL} as member_count,
       exists (
         select 1 from board_favorites bf
-        where bf.board_id = b.id and bf.user_id = ${userId}
+        where bf.board_id = b.id and bf.user_id = ${favoriteKey}
       ) as is_favorite,
       b.archived_at,
       b.created_at,
@@ -199,28 +207,30 @@ async function boardRow(db: Database, userId: string, boardId: string): Promise<
     from boards b
     join workspaces w on w.id = b.workspace_id
     join users u on u.id = b.created_by
-    left join board_members bm on bm.board_id = b.id and bm.user_id = ${userId}
+    left join board_members bm on bm.board_id = b.id and bm.user_id = ${favoriteKey}
     where b.id = ${boardId}
     limit 1
   `);
   return result.rows[0] ?? null;
 }
 
-/** Board metadata + effective role; throws 404/403 via requireBoardAccess. */
+/** Board metadata + effective role; throws 404/403 via board access checks. */
 export async function getBoardDetail(
   db: Database,
-  userId: string,
+  actor: BoardActor,
   boardId: string,
   minimumRole: BoardRole = "viewer",
 ): Promise<BoardDetail> {
-  const access = await requireBoardAccess(db, userId, boardId, minimumRole);
-  const row = await boardRow(db, userId, boardId);
+  const principal = toBoardPrincipal(actor);
+  const access = await requireBoardAccessForActor(db, principal, boardId, minimumRole);
+  const favoriteKey = principal.kind === "user" ? principal.userId : "";
+  const row = await boardRow(db, favoriteKey, boardId);
   if (!row) {
     // Board was deleted between the access check and the row query.
     const { ApiError } = await import("@/lib/server/api");
     throw new ApiError(404, "NOT_FOUND", "Board not found.");
   }
-  return { board: toDto(row, userId), access };
+  return { board: toDto(row, access.role), access };
 }
 
 export interface CreateBoardInput {
@@ -272,17 +282,17 @@ export async function createBoard(
 /** Renames a board (editors and owners). */
 export async function renameBoard(
   db: Database,
-  userId: string,
+  actor: BoardActor,
   boardId: string,
   title: string,
 ): Promise<BoardDetail> {
-  const access = await requireBoardAccess(db, userId, boardId, "editor");
+  const access = await requireBoardAccessForActor(db, actor, boardId, "editor");
   await db.update(boards).set({ title, updatedAt: new Date() }).where(eq(boards.id, boardId));
   await db
     .update(workspaces)
     .set({ updatedAt: new Date() })
     .where(eq(workspaces.id, access.workspaceId));
-  return getBoardDetail(db, userId, boardId, "viewer");
+  return getBoardDetail(db, actor, boardId, "viewer");
 }
 
 /**

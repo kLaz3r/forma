@@ -1,6 +1,6 @@
 import { jsonOk, requireUuidParam, route } from "@/lib/server/api";
 import { getDb } from "@/lib/server/db";
-import { requireUser } from "@/lib/server/guard";
+import { requireRequestBoardAccess } from "@/lib/server/board-access";
 import { listBoardSnapshots } from "@/features/boards/server/snapshots";
 
 export const runtime = "nodejs";
@@ -12,10 +12,11 @@ interface RouteContext {
 /** GET /api/boards/:id/snapshots: version history metadata (any board member). */
 export function GET(request: Request, context: RouteContext) {
   return route(async () => {
-    const user = await requireUser(request);
     const { id } = await context.params;
     const boardId = requireUuidParam(id, "Board");
-    const snapshots = await listBoardSnapshots(getDb(), user.id, boardId);
+    const db = getDb();
+    const { principal } = await requireRequestBoardAccess(request, db, boardId, "viewer");
+    const snapshots = await listBoardSnapshots(db, principal, boardId);
     return jsonOk({ data: snapshots });
   });
 }

@@ -61,6 +61,11 @@ export default async function LandingPage() {
                   {user ? "Open dashboard" : "Start sketching for free"} <ArrowRight />
                 </Link>
               </Button>
+              {!user ? (
+                <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
+                  <Link href="/guest/new">Start a board as guest</Link>
+                </Button>
+              ) : null}
               <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
                 <Link href={user ? "/dashboard" : "/sign-in"}>
                   {user ? "Go to workspaces" : "Sign in to your workspace"}

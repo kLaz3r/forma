@@ -21,6 +21,8 @@ export interface SignCollabTokenInput {
   name: string;
   email: string;
   avatarUrl: string | null;
+  /** Present for guest sessions; binds the token to an active guest invite link. */
+  guestLinkId?: string;
   ttlSeconds?: number;
 }
 
@@ -40,6 +42,9 @@ export async function signCollabToken(
     name: input.name,
     email: input.email,
     avatarUrl: input.avatarUrl,
+    ...(input.guestLinkId
+      ? { kind: "guest", guestLinkId: input.guestLinkId }
+      : { kind: "user" }),
   })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setSubject(input.userId)
@@ -73,12 +78,24 @@ export async function verifyCollabToken(
     ) {
       return { ok: false, reason: "invalid" };
     }
+    const kind = payload.kind;
+    if (kind !== undefined && kind !== "user" && kind !== "guest") {
+      return { ok: false, reason: "invalid" };
+    }
+    if (kind === "guest" && typeof payload.guestLinkId !== "string") {
+      return { ok: false, reason: "invalid" };
+    }
     const claims: CollabTokenClaims = {
       sub: payload.sub,
       boardId: payload.boardId,
       name: payload.name,
       email: payload.email,
       avatarUrl: typeof payload.avatarUrl === "string" ? payload.avatarUrl : null,
+      ...(kind === "guest"
+        ? { kind: "guest" as const, guestLinkId: payload.guestLinkId as string }
+        : kind === "user"
+          ? { kind: "user" as const }
+          : {}),
       iat: payload.iat,
       exp: payload.exp,
       iss: payload.iss,

@@ -50,6 +50,13 @@
       "when": 1797535608309,
       "tag": "0006_cooing_revanche",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797698867676,
+      "tag": "0007_smart_rocket_racer",
+      "breakpoints": true
     }
   ]
 }

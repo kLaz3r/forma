@@ -3,7 +3,12 @@ import { eq } from "drizzle-orm";
 import { assets, type Database } from "@forma/db";
 import type { AssetDto } from "@forma/shared";
 import { ApiError } from "@/lib/server/api";
-import { requireBoardAccess } from "@/lib/server/board-access";
+import {
+  requireBoardAccessForActor,
+  toBoardPrincipal,
+  type BoardActor,
+} from "@/lib/server/board-access";
+import type { GuestSession } from "@/lib/server/guest";
 import {
   ASSET_MAX_BYTES,
   deleteStoredAssets,
@@ -49,13 +54,18 @@ function assertBoardPathname(boardId: string, pathname: string): void {
  * Verifies a blob uploaded directly from the browser to Vercel Blob, checks
  * its real bytes/dimensions and records it against the board.
  */
+function creatorIdForActor(actor: BoardActor): string | null {
+  const principal = toBoardPrincipal(actor);
+  return principal.kind === "user" ? principal.userId : null;
+}
+
 export async function finalizeBlobAsset(
   db: Database,
-  userId: string,
+  actor: BoardActor,
   boardId: string,
   pathname: string,
 ): Promise<AssetDto> {
-  await requireBoardAccess(db, userId, boardId, "editor");
+  await requireBoardAccessForActor(db, actor, boardId, "editor");
   if (getAssetStorageDriver() !== "vercel-blob") {
     throw new ApiError(400, "BAD_REQUEST", "Blob storage is not configured.");
   }
@@ -66,7 +76,7 @@ export async function finalizeBlobAsset(
     .insert(assets)
     .values({
       boardId,
-      createdBy: userId,
+      createdBy: creatorIdForActor(actor),
       pathname,
       mimeType: image.mimeType,
       sizeBytes: buffer.byteLength,
@@ -82,11 +92,11 @@ export async function finalizeBlobAsset(
 /** Stores an uploaded image on the local filesystem driver (development/self-host). */
 export async function createLocalAsset(
   db: Database,
-  userId: string,
+  actor: BoardActor,
   boardId: string,
   file: File,
 ): Promise<AssetDto> {
-  await requireBoardAccess(db, userId, boardId, "editor");
+  await requireBoardAccessForActor(db, actor, boardId, "editor");
   if (getAssetStorageDriver() !== "local") {
     throw new ApiError(400, "BAD_REQUEST", "Local asset storage is not configured.");
   }
@@ -110,7 +120,7 @@ export async function createLocalAsset(
       .insert(assets)
       .values({
         boardId,
-        createdBy: userId,
+        createdBy: creatorIdForActor(actor),
         pathname,
         mimeType: image.mimeType,
         sizeBytes: buffer.byteLength,
@@ -127,18 +137,50 @@ export async function createLocalAsset(
   }
 }
 
+async function findAsset(db: Database, assetId: string): Promise<typeof assets.$inferSelect> {
+  const rows = await db.select().from(assets).where(eq(assets.id, assetId)).limit(1);
+  const asset = rows[0];
+  if (!asset) throw new ApiError(404, "NOT_FOUND", "Asset not found.");
+  return asset;
+}
+
 /** Returns asset metadata + bytes after enforcing board viewer access. */
+export async function loadAssetForActor(
+  db: Database,
+  actor: BoardActor,
+  assetId: string,
+): Promise<{ asset: typeof assets.$inferSelect; bytes: Buffer }> {
+  const asset = await findAsset(db, assetId);
+  await requireBoardAccessForActor(db, actor, asset.boardId, "viewer");
+  const bytes = await readStoredAssetBytes(asset.pathname);
+  return { asset, bytes };
+}
+
+/** Backwards-compatible account-only asset loader. */
 export async function loadAssetForUser(
   db: Database,
   userId: string,
   assetId: string,
 ): Promise<{ asset: typeof assets.$inferSelect; bytes: Buffer }> {
-  const rows = await db.select().from(assets).where(eq(assets.id, assetId)).limit(1);
-  const asset = rows[0];
-  if (!asset) throw new ApiError(404, "NOT_FOUND", "Asset not found.");
-  await requireBoardAccess(db, userId, asset.boardId, "viewer");
-  const bytes = await readStoredAssetBytes(asset.pathname);
-  return { asset, bytes };
+  return loadAssetForActor(db, userId, assetId);
+}
+
+/** Resolves the guest session matching an asset's board, if any. */
+export async function loadAssetForGuestSessions(
+  db: Database,
+  sessions: GuestSession[],
+  assetId: string,
+): Promise<{ asset: typeof assets.$inferSelect; bytes: Buffer }> {
+  const asset = await findAsset(db, assetId);
+  const session = sessions.find((entry) => entry.boardId === asset.boardId);
+  if (!session) {
+    throw new ApiError(403, "FORBIDDEN", "You do not have permission to access this asset.");
+  }
+  return loadAssetForActor(
+    db,
+    { kind: "guest", guestId: session.guestId, linkId: session.linkId, name: session.name },
+    assetId,
+  );
 }
 
 /** Asset pathnames belonging to a board, used for storage cleanup on deletion. */

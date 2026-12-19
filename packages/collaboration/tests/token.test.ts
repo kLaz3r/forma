@@ -33,6 +33,41 @@ describe("collaboration tokens", () => {
     }
   });
 
+  it("signs guest tokens bound to a guest invite link", async () => {
+    const guestLinkId = "8d4f1c2b-3e6a-4f9b-a1c2-7d8e9f0a1b2c";
+    const token = await signCollabToken(
+      {
+        ...input,
+        email: "",
+        name: "Guesty",
+        guestLinkId,
+      },
+      SECRET,
+    );
+    const result = await verifyCollabToken(token, SECRET);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.claims).toMatchObject({
+        sub: "user-1",
+        boardId: input.boardId,
+        name: "Guesty",
+        email: "",
+        kind: "guest",
+        guestLinkId,
+      });
+    }
+  });
+
+  it("treats an empty guest link id as a regular user token", async () => {
+    const token = await signCollabToken({ ...input, guestLinkId: "" }, SECRET);
+    const result = await verifyCollabToken(token, SECRET);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.claims.kind).toBe("user");
+      expect(result.claims.guestLinkId).toBeUndefined();
+    }
+  });
+
   it("rejects tokens signed with a different secret", async () => {
     const token = await signCollabToken(input, SECRET);
     expect(await verifyCollabToken(token, OTHER_SECRET)).toEqual({ ok: false, reason: "invalid" });

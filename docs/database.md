@@ -26,14 +26,15 @@ tables and are mapped in `apps/web/src/lib/server/auth.ts`.
 | `boards` | `id` uuid PK, `workspace_id` → workspaces (cascade), `created_by` → users (restrict), `title` varchar(80), `archived_at` timestamptz nullable, `created_at`, `updated_at` | indexes `(workspace_id, updated_at)`, `(updated_at)`, `(created_by)` |
 | `board_members` | `id` uuid PK, `board_id` → boards (cascade), `user_id` → users (cascade), `role` `board_role`, `created_at` | enum `('owner','editor','viewer')`; unique `(board_id, user_id)`; index `(user_id)` |
 | `board_favorites` | `board_id` → boards (cascade), `user_id` → users (cascade), `created_at` | composite PK `(board_id, user_id)`; index `(user_id)`; per-user starred boards |
-| `board_invite_links` | `id` uuid PK, `board_id` → boards (cascade), `token` varchar(64) unique, `role` `board_role` (editor/viewer), `created_by` → users (cascade), `expires_at` nullable, `created_at` | index `(board_id)`; shareable invite links |
-| `assets` | `id` uuid PK, `board_id` → boards (cascade), `created_by` → users (cascade), `pathname` varchar(1024) unique, `mime_type`, `size_bytes`, `width`, `height`, `created_at` | index `(board_id)`; image metadata in Postgres, bytes in Vercel Blob or local storage |
+| `board_invite_links` | `id` uuid PK, `board_id` → boards (cascade), `token` varchar(64) unique, `role` `board_role` (editor/viewer), `kind` `board_invite_link_kind` (`member`/`guest`, default `member`), `created_by` → users (cascade), `expires_at` nullable, `created_at` | index `(board_id)`; shareable member and guest links |
+| `assets` | `id` uuid PK, `board_id` → boards (cascade), `created_by` → users (cascade, nullable for guest uploads), `pathname` varchar(1024) unique, `mime_type`, `size_bytes`, `width`, `height`, `created_at` | index `(board_id)`; image metadata in Postgres, bytes in Vercel Blob or local storage |
 | `board_documents` | `board_id` uuid PK → boards (cascade), `state` bytea, `version` integer default 0, `updated_at` | one current document per board (PK) |
 | `board_snapshots` | `id` uuid PK, `board_id` → boards (cascade), `state` bytea, `version` integer, `created_at` | index `(board_id, created_at)` |
 | `rate_limits` | `key` varchar(255) PK, `count` integer, `reset_at` timestamptz | index `(reset_at)`; shared fixed-window counters for token minting, invites/invite links and asset uploads |
 
-Valid role values are enforced by Postgres enums (`board_role`,
-`workspace_role`), not only by application code. IDs and foreign keys are
+Valid role values and invite-link kinds are enforced by Postgres enums
+(`board_role`, `workspace_role`, `board_invite_link_kind`), not only by
+application code. IDs and foreign keys are
 declared at the database level and exercised in
 `apps/web/tests/integration/db.test.ts`.
 
@@ -71,6 +72,21 @@ declared at the database level and exercised in
 - **Invite links** (`board_invite_links`) grant editor or viewer access when a
   signed-in user accepts `/invite/:token`. Links have 1/7/30-day expiry, can be
   revoked by board owners, and never downgrade existing access (an owner).
+- **Guest links** are invite links with `kind = 'guest'`. They are redeemed at
+  `/guest/:token` without an account: the guest chooses a display name and
+  receives a signed, httpOnly, board-scoped guest session cookie containing a
+  guest id and link id. Every guest request re-checks that the link still
+  exists, is unexpired and grants `editor` or `viewer` access; guests never
+  become `board_members` rows. Revoking a guest link publishes a realtime
+  invalidation so connected guests are disconnected immediately.
+- **Guest-started boards** (`POST /api/guests/boards`) create a board in an
+  anonymous workspace under a synthetic non-login `users` row (with a normal
+  owner `board_members` row), snapshotted just like account boards. The creator
+  receives a private `role = 'owner'` guest link bound to their session cookie;
+  owner links are excluded from invite-link listings and public guest joins.
+  Guest owners can rename the board and create/revoke ordinary guest or member
+  links. The board is not listed on any account dashboard unless a real user is
+  explicitly added.
 - **Assets** are board-scoped; reading an asset checks effective board viewer
   access, uploads require editor access. **Favourites** are per-user;
   **archive** is a board-level `archived_at` set by board owners and hides the

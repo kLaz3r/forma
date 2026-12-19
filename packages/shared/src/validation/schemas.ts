@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { LIMITS } from "../constants/limits";
-import { BOARD_ROLES, INVITABLE_BOARD_ROLES } from "../constants/roles";
+import { BOARD_ROLES, INVITABLE_BOARD_ROLES, INVITE_LINK_KINDS } from "../constants/roles";
 import { BOARD_TEMPLATE_IDS } from "../constants/templates";
 
 /** Emails are validated and normalised to lowercase, trimmed form. */
@@ -112,7 +112,32 @@ export const inviteWorkspaceMemberSchema = z.object({
 
 export const createInviteLinkSchema = z.object({
   role: z.enum(INVITABLE_BOARD_ROLES, "Role must be editor or viewer.").default("editor"),
+  kind: z.enum(INVITE_LINK_KINDS, "Link kind must be member or guest.").default("member"),
   expiresInDays: z.number().int().min(1).max(90).default(7),
+});
+
+export const guestNameSchema = z
+  .string()
+  .transform((value) => value.trim())
+  .pipe(
+    z
+      .string()
+      .min(LIMITS.userNameMin, `Name must be at least ${LIMITS.userNameMin} characters.`)
+      .max(LIMITS.userNameMax, `Name must be at most ${LIMITS.userNameMax} characters.`),
+  );
+
+export const guestJoinSchema = z.object({
+  token: z.string().min(1).max(64),
+  name: guestNameSchema,
+});
+
+export const startGuestBoardSchema = z.object({
+  name: guestNameSchema,
+  title: boardTitleSchema.optional(),
+});
+
+export const guestLeaveSchema = z.object({
+  boardId: z.uuid("Invalid board id."),
 });
 
 const invitationExpirySchema = z.number().int().min(1).max(90).default(7);
@@ -168,6 +193,9 @@ export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
 export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;
 export type InviteWorkspaceMemberInput = z.infer<typeof inviteWorkspaceMemberSchema>;
 export type CreateInviteLinkInput = z.infer<typeof createInviteLinkSchema>;
+export type GuestJoinInput = z.infer<typeof guestJoinSchema>;
+export type StartGuestBoardInput = z.infer<typeof startGuestBoardSchema>;
+export type GuestLeaveInput = z.infer<typeof guestLeaveSchema>;
 export type ListBoardsQuery = z.infer<typeof listBoardsQuerySchema>;
 export type MoveBoardInput = z.infer<typeof moveBoardSchema>;
 export type SaveComponentInput = z.infer<typeof saveComponentSchema>;

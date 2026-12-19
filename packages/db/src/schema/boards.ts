@@ -8,11 +8,12 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
-import { BOARD_ROLES } from "@forma/shared";
+import { BOARD_ROLES, INVITE_LINK_KINDS } from "@forma/shared";
 import { users } from "./auth";
 import { workspaces } from "./workspaces";
 
 export const boardRoleEnum = pgEnum("board_role", BOARD_ROLES);
+export const inviteLinkKindEnum = pgEnum("board_invite_link_kind", INVITE_LINK_KINDS);
 
 export const boards = pgTable(
   "boards",
@@ -65,6 +66,7 @@ export const boardInviteLinks = pgTable(
       .references(() => boards.id, { onDelete: "cascade" }),
     token: varchar("token", { length: 64 }).notNull().unique(),
     role: boardRoleEnum("role").notNull().default("editor"),
+    kind: inviteLinkKindEnum("kind").notNull().default("member"),
     createdBy: varchar("created_by", { length: 256 })
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),

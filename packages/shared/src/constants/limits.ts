@@ -10,6 +10,8 @@ export const LIMITS = {
   pageSizeMax: 50,
   /** Lifetime of a board-scoped collaboration token. */
   collabTokenTtlSeconds: 60,
+  /** Lifetime of a guest session cookie issued when joining via a guest link. */
+  guestSessionTtlSeconds: 60 * 60 * 24 * 30,
   /** How often an open collaboration connection re-checks membership/role. */
   collabRevalidateIntervalMs: 15_000,
   /** Maximum accepted WebSocket message size on the collaboration server. */

@@ -37,6 +37,9 @@ describe("migrations on a clean database", () => {
       "board_members",
       "board_snapshots",
       "boards",
+      "components",
+      "email_notifications",
+      "invitations",
       "rate_limits",
       "sessions",
       "users",
@@ -47,10 +50,11 @@ describe("migrations on a clean database", () => {
     const enums = await db.execute<{ typname: string; labels: string }>(sql`
       select t.typname, string_agg(e.enumlabel, ',' order by e.enumsortorder) as labels
       from pg_type t join pg_enum e on e.enumtypid = t.oid
-      where t.typname in ('board_role', 'workspace_role')
+      where t.typname in ('board_role', 'workspace_role', 'board_invite_link_kind')
       group by t.typname order by t.typname
     `);
     expect(enums.rows).toEqual([
+      { typname: "board_invite_link_kind", labels: "member,guest" },
       { typname: "board_role", labels: "owner,editor,viewer" },
       { typname: "workspace_role", labels: "owner,member" },
     ]);

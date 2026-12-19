@@ -130,7 +130,15 @@ app's session cookie is not sent to it. Instead:
      cannot assert its own board id, role or identity;
    - sets `connectionConfig.readOnly = true` for viewers;
    - returns a `ConnectionContext` (`userId`, `boardId`, `role`, profile).
-4. Failures throw a `CollabAuthError` with a client-safe reason
+4. Guest connections use the same token flow with `kind: "guest"` and a
+   `guestLinkId` claim minted after validating the guest session cookie. In
+   `onAuthenticate` the collaboration server verifies the link still exists,
+   is unexpired and is a guest link (`resolveGuestBoardAccess`), derives the
+   role from the link row (editor/owner = read-write, viewer = read-only), and
+   records `guestLinkId` on the connection context. Revalidation re-checks the
+   guest link instead of `board_members`, so revoking/expiring a link closes
+   guest connections and rejects reconnects.
+5. Failures throw a `CollabAuthError` with a client-safe reason
    (`invalid-token`, `token-expired`, `board-mismatch`, `forbidden`,
    `unknown-board`). The provider surfaces `onAuthenticationFailed`.
 

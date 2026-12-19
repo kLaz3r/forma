@@ -97,6 +97,7 @@ export function CanvasContextMenu({ x, y, elementId, onClose }: CanvasContextMen
   const canEdit = useCanvasStore((state) => state.canEdit);
   const clipboard = useCanvasStore((state) => state.clipboard);
   const editingId = useCanvasStore((state) => state.editingId);
+  const isGuest = useCanvasStore((state) => state.isGuest);
 
   React.useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
@@ -198,7 +199,7 @@ export function CanvasContextMenu({ x, y, elementId, onClose }: CanvasContextMen
           {canEdit && clipboard.length > 0 ? (
             <MenuItem icon={ClipboardPaste} label="Paste" onSelect={run(() => pasteClipboard(runtime))} />
           ) : null}
-          {canEdit && hasSelection ? (
+          {canEdit && hasSelection && !isGuest ? (
             <MenuItem
               icon={PackagePlus}
               label="Save to library…"
