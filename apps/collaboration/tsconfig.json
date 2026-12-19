@@ -4,5 +4,5 @@
     "types": ["node"],
     "lib": ["ES2022"]
   },
-  "include": ["src", "tests", "vitest.config.ts"]
+  "include": ["src", "vercel", "tests", "vitest.config.ts"]
 }
