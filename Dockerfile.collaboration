@@ -1,6 +1,6 @@
 # Collaboration server image (Railway / Render / Fly.io / any container host).
 # Build from the repository root:  docker build -f Dockerfile.collaboration -t forma-collaboration .
-FROM node:22-slim
+FROM node:25-slim
 
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1
