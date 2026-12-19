@@ -24,7 +24,7 @@
     "db:reset": "pnpm --filter @forma/db db:reset"
   },
   "devDependencies": {
-    "@types/node": "^22.20.8",
+    "@types/node": "^26.6.12",
     "eslint": "^9.39.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "tsx": "4.23.16",
