@@ -37,11 +37,14 @@ this acknowledgement. Failed stores remain in memory and are retried every
 - Full-state writes are safe across instances without losing updates, at the
   cost of encoding/writing the whole document each time (≈ 10 ms for 500
   elements).
-- One instance is assumed for awareness fan-out; scaling horizontally would
-  need a Hocuspocus Redis extension and a shared awareness bus.
+- Update (see ADR 0006): the collaboration server now supports multiple
+  instances via a Postgres `LISTEN/NOTIFY` sync relay that forwards document
+  updates and awareness between instances; persistence still uses the advisory
+  lock + merge-before-write protocol below.
 - A hard crash can lose at most one debounce window (≤ 1.5 s) of edits for
   active boards. An append-only update log or WAL-style table would narrow the
   window and is the recommended next reliability step.
-- Snapshots exist as recovery points and are not yet surfaced in the UI.
+- Snapshots exist as recovery points and are now surfaced in the Version
+  History dialog for browsing, SVG preview and restore with a safety snapshot.
 - `boards.updated_at` tracks canvas activity, so dashboards sort by real
   recency.

@@ -34,9 +34,14 @@ board-scoped authorisation and immediate revocation as signed-in members.
   account user id. The collaboration server resolves the role from the guest
   link on connect and on every revalidation, blocks updates from viewer links,
   and closes guest connections when the link is revoked or expires.
-- Guest-aware UI hides account-only affordances (member management, share
-  dialog, reusable component library, command palette) while keeping presence,
-  cursors, canvas editing, version history and export.
+- Guest-aware UI hides account-only affordances (member management, email
+  invitations, reusable component library, command palette) while keeping
+  presence, cursors, canvas editing, comments, version history and export.
+  Guest owners get a guest/member-link-focused Share dialog; invited guest
+  editors/viewers do not see the Share dialog.
+- Guest-started boards can choose any board template (blank, brainstorm,
+  kanban, retro, flowchart) and the landing page template cards deep-link into
+  guest or account board creation.
 
 ## Consequences
 - Guests participate in the same live document, presence and reconnection

@@ -35,8 +35,14 @@ whether invitations can target unregistered emails.
   the access-control E2E test are meaningful without special cases.
 - Workspace members need an explicit invite to open each other's boards,
   matching the "private by default" product stance.
-- There is no pending-invitation state or email delivery; inviting someone who
-  has not signed up requires them to register first. A `board_invitations`
-  table with accept-on-sign-in is the natural follow-up.
+- ~~There is no pending-invitation state or email delivery; inviting someone
+  who has not signed up requires them to register first.~~
+  **Update (post-MVP):** pending email invitations (`invitations` table,
+  hashed tokens, accept/reject/resend/revoke, Resend or dev-log delivery) and
+  member/guest invite links were added later. Board/workspace owners can invite
+  unknown emails; membership still only takes effect after acceptance (or for
+  invite links, after the signed-in user accepts). See
+  [Features](../features.md#sharing-invitations-and-guest-access) and
+  [Database](../database.md).
 - Workspace membership is managed from the workspace Members dialog (owner
   only); workspace owners already see all boards.

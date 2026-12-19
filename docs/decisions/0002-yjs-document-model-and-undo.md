@@ -33,6 +33,12 @@ should be testable without React or the network.
   created earlier after a collaborator moved it). This relies on inspecting
   undo stack entries (`insertions` / `deletions` delete sets) from pinned Yjs
   13.6.33, covered by tests.
+- **Update (post-MVP):** text and connector labels are now stored as
+  collaborative `Y.Text` values (legacy plain strings remain readable), so
+  concurrent typing in the same text converges character-wise; the in-place
+  editor also exchanges caret positions via awareness. Comments live in a
+  separate `comments` map. Text inside shapes adds optional `containerId` plus
+  shared `groupId` so the text stays centered/grouped with its host shape.
 
 ## Consequences
 - Different-field concurrent edits merge; same-field concurrent edits resolve
@@ -40,8 +46,8 @@ should be testable without React or the network.
   expected CRDT behaviour.
 - The undo wrapper touches semi-internal Yjs structures. The dependency is
   pinned and tests cover the behaviour; re-verify on Yjs upgrades.
-- Text is a plain string field on the element (not `Y.Text`): concurrent
-  typing in the same text element is last-writer-wins on the whole string.
-  Sufficient for the MVP; collaborative rich text would be a separate change.
 - Presence costs no Yjs document updates, persistence writes or canvas
   re-renders.
+- Adding relation fields (`groupId`, `frameId`, `containerId`) requires
+  clipboard/component remapping and cleanup when the referenced element is
+  deleted; covered by hierarchy/history tests.

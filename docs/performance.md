@@ -1,7 +1,13 @@
-# Performance notes
+# Performance Notes
 
 Targets from the specification are engineering objectives, not claims. This
 page records what was measured, on which hardware, and what was not measured.
+
+> **2026 update:** production now supports a multi-instance Vercel Functions
+> collaboration server with a Postgres LISTEN/NOTIFY relay and a Vercel Blob
+> image pipeline. The benchmark table below was measured on the pure canvas
+> engine before those deployment changes; the engine data structure and rendering
+> design are unchanged. See [Multi-instance and serverless notes](#multi-instance-and-serverless-notes).
 
 ## Conditions
 
@@ -107,3 +113,58 @@ profiled on this device because no Chromium binary is available on Termux.
 - **Test coverage of scale:** `packages/canvas-core/tests/scaling.test.ts`
   builds 500 elements and exercises materialisation, bounds, marquee,
   connectors, move, z-order, cascade delete, SVG export, sync and undo.
+
+## Multi-instance and serverless notes
+
+```mermaid
+flowchart LR
+  C1["Client A"] --> F1["Vercel Function instance 1"]
+  C2["Client B"] --> F2["Vercel Function instance 2"]
+  F1 -->|apply + broadcast locally| C1
+  F2 -->|apply + broadcast locally| C2
+  F1 <-->|"pg_notify / LISTEN<br/>inline ≤5 KB or event row"| DB[("PostgreSQL")]
+  F2 <-->|"pg_notify / LISTEN"| DB
+  F1 -->|debounced store under advisory lock| DB
+  F2 -->|debounced store under advisory lock| DB
+```
+
+- **Relay cost:** every live Yjs document update and awareness update is
+  published on `forma_collab_sync`. Small updates travel inline as a JSON
+  base64 payload (≤5 KB raw) in one `pg_notify` round-trip; larger updates
+  insert one `collab_sync_events` row plus a small notification. Awareness
+  cursor updates are throttled client-side with `requestAnimationFrame` and
+  Hocuspocus batches document/awareness broadcasts per event-loop turn, which
+  keeps relay volume proportional to commits rather than pointer events.
+- **Relay cleanup:** `collab_sync_events` rows are deleted after 5 minutes by
+  each instance's cleanup timer; only boards with large updates/awareness
+  payloads create rows.
+- **Connection duration:** Vercel Functions WebSockets are limited to the
+  configured function max duration (300 s in `apps/collaboration/vercel.json`).
+  The client reconnects automatically with a fresh token; boards reload quickly
+  because documents are small (≈30 ms for 500 elements locally) and persistence
+  is flushed as connections close.
+- **Cold starts:** first WebSocket connection to a cold Function includes
+  Node/DB pool startup; subsequent connections share the warm instance and DB
+  pool (database pool max 5 per collab instance, 8 for web).
+- **Database pool sizing:** on Neon/PgBouncer, keep total active instances ×
+  pool size within provider limits. The relay uses one additional direct
+  (`DATABASE_URL_UNPOOLED`) listener connection per collab instance and
+  reconnects on errors.
+- **Images:** client-side resize/WebP compression keeps uploads small; with
+  Vercel Blob the browser uploads directly to private Blob storage (bypassing
+  the Function body limit) and the API only validates/records metadata;
+  serving streams bytes through the access-checked `/api/assets/:id` route.
+- **Vercel Blob auth:** production uses a private store with
+  `BLOB_READ_WRITE_TOKEN`; large image-heavy boards increase Blob read traffic
+  on `/api/assets/:id` (browser image cache is used for each `assetUrl`).
+
+## Profiling checklist
+
+- Measure WebSocket relay latency (commit → remote client receive) with two
+  Function instances or containers.
+- Measure Vercel Function cold start + DB pool connect time for first board
+  open.
+- Measure large image upload/finalize/serve timing under throttling.
+- Measure `pg_notify` volume during multi-user drags and confirm awareness
+  throttling.
+- Browser profiling items from the previous section remain valid.

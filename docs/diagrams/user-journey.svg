@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="470" viewBox="0 0 1200 470" role="img" aria-labelledby="title desc">
+  <title id="title">Forma user journey</title>
+  <desc id="desc">Flow from landing page through account or guest entry, templates, live collaboration, sharing, and export.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f8fafc"/>
+      <stop offset="1" stop-color="#eef2ff"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="8" flood-color="#1e293b" flood-opacity="0.12"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6366f1"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="470" fill="url(#bg)"/>
+  <text x="40" y="50" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="25" font-weight="700" fill="#0f172a">Forma — User Journey</text>
+  <text x="40" y="74" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" fill="#64748b">From first visit to a shared live canvas — with or without an account</text>
+
+  <!-- Step 1 -->
+  <g filter="url(#shadow)">
+    <rect x="42" y="160" width="145" height="150" rx="16" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.5"/>
+  </g>
+  <circle cx="72" cy="190" r="16" fill="#4f46e5"/>
+  <text x="72" y="195" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">1</text>
+  <text x="60" y="232" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Landing page</text>
+  <text x="60" y="252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">See the live preview</text>
+  <text x="60" y="268" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">Explore features and</text>
+  <text x="60" y="284" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">templates</text>
+
+  <!-- Step 2 -->
+  <g filter="url(#shadow)">
+    <rect x="225" y="160" width="145" height="150" rx="16" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.5"/>
+  </g>
+  <circle cx="255" cy="190" r="16" fill="#4f46e5"/>
+  <text x="255" y="195" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">2</text>
+  <text x="243" y="232" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Enter</text>
+  <text x="243" y="252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">Create an account</text>
+  <text x="243" y="268" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">or start as a guest</text>
+  <text x="243" y="284" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">with just a name</text>
+
+  <!-- Step 3 -->
+  <g filter="url(#shadow)">
+    <rect x="408" y="160" width="145" height="150" rx="16" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.5"/>
+  </g>
+  <circle cx="438" cy="190" r="16" fill="#4f46e5"/>
+  <text x="438" y="195" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">3</text>
+  <text x="426" y="232" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Start a board</text>
+  <text x="426" y="252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">Blank or template:</text>
+  <text x="426" y="268" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">brainstorm, kanban,</text>
+  <text x="426" y="284" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">retro, flowchart</text>
+
+  <!-- Step 4 -->
+  <g filter="url(#shadow)">
+    <rect x="591" y="160" width="145" height="150" rx="16" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.5"/>
+  </g>
+  <circle cx="621" cy="190" r="16" fill="#4f46e5"/>
+  <text x="621" y="195" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">4</text>
+  <text x="609" y="232" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Create together</text>
+  <text x="609" y="252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">Shapes, stickies,</text>
+  <text x="609" y="268" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">text, connectors,</text>
+  <text x="609" y="284" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">comments, images</text>
+
+  <!-- Step 5 -->
+  <g filter="url(#shadow)">
+    <rect x="774" y="160" width="145" height="150" rx="16" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.5"/>
+  </g>
+  <circle cx="804" cy="190" r="16" fill="#4f46e5"/>
+  <text x="804" y="195" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">5</text>
+  <text x="792" y="232" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Share</text>
+  <text x="792" y="252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">Invite by email,</text>
+  <text x="792" y="268" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">send member or</text>
+  <text x="792" y="284" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">guest links</text>
+
+  <!-- Step 6 -->
+  <g filter="url(#shadow)">
+    <rect x="957" y="160" width="145" height="150" rx="16" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.5"/>
+  </g>
+  <circle cx="987" cy="190" r="16" fill="#4f46e5"/>
+  <text x="987" y="195" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">6</text>
+  <text x="975" y="232" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Collaborate live</text>
+  <text x="975" y="252" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">Live cursors and</text>
+  <text x="975" y="268" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">presence, offline</text>
+  <text x="975" y="284" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">sync, version history</text>
+
+  <!-- Arrows -->
+  <line x1="187" y1="235" x2="225" y2="235" stroke="#6366f1" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="370" y1="235" x2="408" y2="235" stroke="#6366f1" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="553" y1="235" x2="591" y2="235" stroke="#6366f1" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="736" y1="235" x2="774" y2="235" stroke="#6366f1" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="919" y1="235" x2="957" y2="235" stroke="#6366f1" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- Bottom tracks -->
+  <rect x="225" y="345" width="328" height="58" rx="12" fill="#eef2ff" stroke="#c7d2fe"/>
+  <text x="245" y="369" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#3730a3">Account path</text>
+  <text x="245" y="387" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#4338ca">Workspaces · dashboard filters · email invitations · account settings</text>
+  <rect x="591" y="345" width="328" height="58" rx="12" fill="#fffbeb" stroke="#fde68a"/>
+  <text x="611" y="369" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#92400e">Guest path</text>
+  <text x="611" y="387" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#a16207">No sign-up · board-scoped cookie · same live multiplayer canvas</text>
+  <text x="600" y="440" text-anchor="middle" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">Every path ends in the same CRDT-backed board, with automatic saves, snapshots, exports, and access controls.</text>
+</svg>
