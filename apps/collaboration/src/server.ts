@@ -1,4 +1,4 @@
-import { createDb, type DatabaseClient } from "@forma/db";
+import { createDb } from "@forma/db";
 import { loadEnv, loadEnvFiles } from "./env";
 import { createCollabServer } from "./rooms/collabServer";
 
@@ -15,27 +15,6 @@ async function main(): Promise<void> {
   const handle = createCollabServer({ env, db });
   const hocuspocus = await handle.server.listen();
   handle.start();
-
-  // Immediate access invalidation: the web app publishes board ids on this
-  // Postgres channel after membership/role/board changes. The periodic sweep
-  // remains as a safety net if a notification is missed.
-  let listener: DatabaseClient | null = null;
-  try {
-    listener = await pool.connect();
-    await listener.query("LISTEN forma_collab_invalidation");
-    listener.on("notification", (message) => {
-      if (message.channel === "forma_collab_invalidation" && message.payload) {
-        void handle.registry.revalidateBoard(message.payload);
-      }
-    });
-    listener.on("error", (error) => {
-      console.error("[collab] invalidation listener error:", error.message);
-    });
-  } catch (error) {
-    console.error("[collab] could not start invalidation listener:", error);
-    listener?.release();
-    listener = null;
-  }
 
   // Failed stores keep their document in memory in Hocuspocus; retry them so
   // a transient database outage does not leave changes unpersisted.
@@ -57,8 +36,6 @@ async function main(): Promise<void> {
     try {
       // `destroy` closes connections, flushes pending stores and unloads docs.
       await handle.dispose();
-      listener?.release();
-      listener = null;
       await pool.end();
       process.exit(0);
     } catch (error) {

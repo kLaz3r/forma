@@ -1,4 +1,5 @@
-import { Server, type Connection } from "@hocuspocus/server";
+import { isTransactionOrigin, Server, type Connection } from "@hocuspocus/server";
+import { encodeAwarenessUpdate } from "y-protocols/awareness";
 import { applyDocumentState, encodePersistedMessage } from "@forma/collaboration";
 import { initDocument } from "@forma/canvas-core";
 import type { Database } from "@forma/db";
@@ -17,6 +18,7 @@ import {
   type PersistenceOptions,
 } from "../persistence/persistence";
 import { ConnectionRegistry } from "./revalidation";
+import { PostgresSyncRelay } from "./syncRelay";
 
 export interface CollabServerDeps {
   env: CollabEnv;
@@ -54,6 +56,7 @@ export function createCollabServer(deps: CollabServerDeps): CollabServerHandle {
     intervalMs: env.revalidateIntervalMs,
     onError,
   });
+  let relay: PostgresSyncRelay | null = null;
 
   const server = new Server<ConnectionContext>({
     port: env.port,
@@ -104,6 +107,43 @@ export function createCollabServer(deps: CollabServerDeps): CollabServerHandle {
         .get(documentName)
         ?.broadcastStateless(encodePersistedMessage(result.version, Date.now()));
     },
+
+    async onChange({ documentName, update, transactionOrigin }) {
+      if (!isTransactionOrigin(transactionOrigin) || transactionOrigin.source !== "connection") {
+        return;
+      }
+      relay?.publishUpdate(documentName, update);
+    },
+
+    async onAwarenessUpdate({
+      documentName,
+      document,
+      added,
+      updated,
+      removed,
+      transactionOrigin,
+    }) {
+      // Relayed updates come back through the same relay; never echo them.
+      if (isTransactionOrigin(transactionOrigin) && transactionOrigin.source === "redis") {
+        return;
+      }
+      const changedClients = [...added, ...updated, ...removed];
+      if (changedClients.length === 0) return;
+      relay?.publishAwareness(
+        documentName,
+        encodeAwarenessUpdate(document.awareness, changedClients),
+      );
+    },
+  });
+
+  relay = new PostgresSyncRelay({
+    db,
+    listenerUrl: env.databaseUrlDirect,
+    getHocuspocus: () => server.hocuspocus,
+    onInvalidation: (boardId) => {
+      void registry.revalidateBoard(boardId);
+    },
+    onError,
   });
 
   return {
@@ -111,9 +151,11 @@ export function createCollabServer(deps: CollabServerDeps): CollabServerHandle {
     registry,
     start() {
       registry.start();
+      relay?.start();
     },
     async dispose() {
       registry.stop();
+      await relay?.stop();
       await server.destroy();
     },
   };

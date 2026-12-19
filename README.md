@@ -247,10 +247,19 @@ container host), PostgreSQL (Neon/Supabase/Railway).
 Create a project and copy the pooled connection string. Run migrations from
 your machine or CI against it: `DATABASE_URL=... pnpm db:migrate`.
 
-### 2. Collaboration server (Railway / Render)
-- Deploy the repo with `Dockerfile.collaboration` (build context: repository
-  root), or use the build command
-  `pnpm install --frozen-lockfile` and start command
+### 2. Collaboration server (Vercel Function or Railway / Render / Fly)
+- **Vercel Functions (WebSockets)**: create a second Vercel project with Root
+  Directory `apps/collaboration` and Node 22. Its `vercel.json` and
+  `vercel/collab.ts` serve Hocuspocus at `/api/collab`; `pnpm run vercel-build`
+  bundles `api/collab.js` for the function. Set `DATABASE_URL`,
+  `DATABASE_URL_UNPOOLED` (used for the Postgres LISTEN/NOTIFY sync relay) and
+  the same `COLLAB_JWT_SECRET` as the web project, then point the web project's
+  `NEXT_PUBLIC_COLLAB_URL` at `wss://<collab-project>.vercel.app/api/collab`.
+  Multiple function instances stay in sync via Postgres notifications; client
+  reconnect logic handles the function maximum duration.
+- **Container host (Railway / Render / Fly)**: deploy the repo with
+  `Dockerfile.collaboration` (build context: repository root), or use build
+  command `pnpm install --frozen-lockfile` and start command
   `pnpm --filter @forma/collaboration-server start` on Node 22.
 - Expose port `1234` (or set `COLLAB_PORT`). Enable public networking so the
   browser can reach it over `wss://`.

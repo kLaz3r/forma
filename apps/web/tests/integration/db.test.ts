@@ -37,6 +37,7 @@ describe("migrations on a clean database", () => {
       "board_members",
       "board_snapshots",
       "boards",
+      "collab_sync_events",
       "components",
       "email_notifications",
       "invitations",

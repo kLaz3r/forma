@@ -17,6 +17,8 @@ export interface CollabEnv {
   port: number;
   host: string;
   databaseUrl: string;
+  /** Direct (non-pooler) connection used for LISTEN/NOTIFY sessions. */
+  databaseUrlDirect: string;
   jwtSecret: string;
   quiet: boolean;
   revalidateIntervalMs: number;
@@ -49,10 +51,13 @@ export function loadEnv(
   if (!jwtSecret || jwtSecret.length < 16) {
     throw new Error("COLLAB_JWT_SECRET (at least 16 characters) is required.");
   }
+  const databaseUrlDirect =
+    source.DATABASE_URL_UNPOOLED ?? overrides.databaseUrl ?? databaseUrl;
   return {
     port: intFrom(source.COLLAB_PORT, 1234),
     host: source.COLLAB_HOST ?? "0.0.0.0",
     databaseUrl,
+    databaseUrlDirect,
     jwtSecret,
     quiet: true,
     revalidateIntervalMs: intFrom(
