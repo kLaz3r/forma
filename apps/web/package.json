@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack -p 3000",
-    "build": "next build --webpack",
+    "build": "node scripts/vercel-migrate.mjs && next build --webpack",
+    "vercel-build": "node scripts/vercel-migrate.mjs && next build --webpack",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
     "test": "vitest run -c vitest.config.ts tests/unit",

@@ -268,8 +268,10 @@ your machine or CI against it: `DATABASE_URL=... pnpm db:migrate`.
   `NEXT_PUBLIC_APP_URL=https://your-domain`,
   `NEXT_PUBLIC_COLLAB_URL=wss://your-collab-host`, `COLLAB_JWT_SECRET`.
   `NEXT_PUBLIC_COLLAB_URL` is inlined at build time, so set it before building.
-- Optional: run `pnpm db:migrate` in the build pipeline or separately before
-  the first deploy.
+- Migrations: Vercel builds (`VERCEL=1`) automatically run
+  `pnpm --filter @forma/db db:migrate` before `next build`, so schema changes
+  ship with each deploy. You can also run `DATABASE_URL=... pnpm db:migrate`
+  manually against the production database.
 - Image uploads: in the Vercel dashboard open **Storage → Blob**, create a
   private Blob store and connect it to the project. Vercel injects
   `BLOB_READ_WRITE_TOKEN`; browser uploads then go directly to private Blob
