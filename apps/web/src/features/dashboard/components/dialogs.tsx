@@ -119,11 +119,13 @@ export function CreateBoardDialog({
   onOpenChange,
   workspaces,
   defaultWorkspaceId,
+  defaultTemplate = "blank",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaces: WorkspaceDto[];
   defaultWorkspaceId?: string | null;
+  defaultTemplate?: BoardTemplateId;
 }) {
   const router = useRouter();
   const [workspaceId, setWorkspaceId] = React.useState("");
@@ -136,10 +138,10 @@ export function CreateBoardDialog({
     if (open) {
       setWorkspaceId(defaultWorkspaceId ?? workspaces[0]?.id ?? "");
       setTitle("");
-      setTemplate("blank");
+      setTemplate(defaultTemplate);
       setError(null);
     }
-  }, [open, defaultWorkspaceId, workspaces]);
+  }, [open, defaultWorkspaceId, defaultTemplate, workspaces]);
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();

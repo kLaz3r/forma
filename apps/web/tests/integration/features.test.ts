@@ -431,7 +431,7 @@ describe("board templates, discovery, archive, sharing and previews", () => {
     const started = await call(startGuestBoardRoute, {
       method: "POST",
       path: "/api/guests/boards",
-      body: { name: "Solo Guest", title: "Guest Launch" },
+      body: { name: "Solo Guest", title: "Guest Launch", template: "brainstorm" },
     });
     expect(started.status).toBe(201);
     expect(started.json.data.board).toMatchObject({
@@ -444,6 +444,14 @@ describe("board templates, discovery, archive, sharing and previews", () => {
     });
     const boardId = started.json.data.board.id as string;
     const guestCookie = guestCookieFrom(started, boardId);
+    const seededRows = await getDb()
+      .select({ state: boardDocuments.state })
+      .from(boardDocuments)
+      .where(eq(boardDocuments.boardId, boardId));
+    const seededDoc = new Y.Doc();
+    Y.applyUpdate(seededDoc, seededRows[0]!.state);
+    expect(materializeElements(seededDoc).length).toBeGreaterThan(0);
+    seededDoc.destroy();
 
     // A real user does not see or gain access to the anonymous board.
     const aliceBoards = await call(listBoardsRoute, {

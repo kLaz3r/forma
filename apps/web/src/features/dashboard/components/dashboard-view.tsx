@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { BoardDto, Page, Pagination, UserDto, WorkspaceDto } from "@forma/shared";
+import type { BoardDto, BoardTemplateId, Page, Pagination, UserDto, WorkspaceDto } from "@forma/shared";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -47,7 +47,7 @@ const PAGE_LIMIT = 9;
 
 type DialogState =
   | { type: "create-workspace" }
-  | { type: "create-board"; workspaceId?: string }
+  | { type: "create-board"; workspaceId?: string; template?: BoardTemplateId }
   | { type: "rename-workspace"; workspace: WorkspaceDto }
   | { type: "rename-board"; board: BoardDto }
   | { type: "delete-board"; board: BoardDto }
@@ -62,15 +62,21 @@ export function DashboardView({
   initialBoards,
   activeWorkspace,
   initialFilters,
+  initialTemplate = null,
 }: {
   user: UserDto;
   workspaces: WorkspaceDto[];
   initialBoards: Page<BoardDto>;
   activeWorkspace: WorkspaceDto | null;
   initialFilters: InitialBoardFilters;
+  initialTemplate?: BoardTemplateId | null;
 }) {
   const router = useRouter();
-  const [dialog, setDialog] = React.useState<DialogState>(null);
+  const [dialog, setDialog] = React.useState<DialogState>(() =>
+    initialTemplate && workspaces.length > 0
+      ? { type: "create-board", template: initialTemplate }
+      : null,
+  );
   const [fetched, setFetched] = React.useState<Page<BoardDto> | null>(null);
   const [loadingBoards, setLoadingBoards] = React.useState(false);
   const [queryInput, setQueryInput] = React.useState(initialFilters.query);
@@ -570,10 +576,18 @@ export function DashboardView({
         <CreateBoardDialog
           open
           onOpenChange={(open) => {
-            if (!open) setDialog(null);
+            if (!open) {
+              setDialog(null);
+              if (initialTemplate && typeof window !== "undefined") {
+                const url = new URL(window.location.href);
+                url.searchParams.delete("newBoard");
+                window.history.replaceState(null, "", url.toString());
+              }
+            }
           }}
           workspaces={workspaces}
           defaultWorkspaceId={dialog.workspaceId ?? activeWorkspace?.id ?? null}
+          defaultTemplate={dialog.template}
         />
       ) : null}
       {dialog?.type === "rename-workspace" ? (

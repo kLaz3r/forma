@@ -134,6 +134,7 @@ export const guestJoinSchema = z.object({
 export const startGuestBoardSchema = z.object({
   name: guestNameSchema,
   title: boardTitleSchema.optional(),
+  template: z.enum(BOARD_TEMPLATE_IDS, "Invalid board template.").default("blank"),
 });
 
 export const guestLeaveSchema = z.object({

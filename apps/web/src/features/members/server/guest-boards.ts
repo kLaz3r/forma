@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createEmptyDocumentState } from "@forma/collaboration";
+import type { BoardTemplateId } from "@forma/shared";
+import { createTemplateDocumentState } from "@/features/boards/server/templates";
 import {
   boardDocuments,
   boardInviteLinks,
@@ -14,6 +16,7 @@ import {
 export interface StartGuestBoardInput {
   name: string;
   title?: string | undefined;
+  template?: BoardTemplateId | undefined;
 }
 
 export interface StartedGuestBoard {
@@ -67,7 +70,11 @@ export async function startGuestBoard(
       .insert(boardDocuments)
       .values({
         boardId,
-        state: Buffer.from(createEmptyDocumentState()),
+        state: Buffer.from(
+          input.template && input.template !== "blank"
+            ? createTemplateDocumentState(input.template)
+            : createEmptyDocumentState(),
+        ),
         version: 0,
       })
       .onConflictDoNothing();

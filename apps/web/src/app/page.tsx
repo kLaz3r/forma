@@ -59,10 +59,10 @@ const FEATURES = [
 ];
 
 const TEMPLATES = [
-  { title: "Brainstorm", detail: "Sticky-note storm", icon: StickyNote, tone: "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" },
-  { title: "Kanban", detail: "Flow of work", icon: Shapes, tone: "bg-indigo-50 text-indigo-900 dark:bg-indigo-500/10 dark:text-indigo-200" },
-  { title: "Retro", detail: "What went well", icon: Zap, tone: "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200" },
-  { title: "Flowchart", detail: "Steps and decisions", icon: PenLine, tone: "bg-rose-50 text-rose-900 dark:bg-rose-500/10 dark:text-rose-200" },
+  { id: "brainstorm", title: "Brainstorm", detail: "Sticky-note storm", icon: StickyNote, tone: "bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" },
+  { id: "kanban", title: "Kanban", detail: "Flow of work", icon: Shapes, tone: "bg-indigo-50 text-indigo-900 dark:bg-indigo-500/10 dark:text-indigo-200" },
+  { id: "retro", title: "Retro", detail: "What went well", icon: Zap, tone: "bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200" },
+  { id: "flow", title: "Flowchart", detail: "Steps and decisions", icon: PenLine, tone: "bg-rose-50 text-rose-900 dark:bg-rose-500/10 dark:text-rose-200" },
 ];
 
 const STEPS = [
@@ -393,8 +393,13 @@ export default async function LandingPage() {
           </div>
           <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {TEMPLATES.map((template) => (
-              <div
-                key={template.title}
+              <Link
+                key={template.id}
+                href={
+                  user
+                    ? `/dashboard?newBoard=${template.id}`
+                    : `/guest/new?template=${template.id}`
+                }
                 className="group rounded-2xl border border-border bg-card p-5 shadow-xs transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-md"
               >
                 <span className={`inline-flex size-10 items-center justify-center rounded-xl ${template.tone}`}>
@@ -402,10 +407,10 @@ export default async function LandingPage() {
                 </span>
                 <h3 className="mt-4 text-sm font-semibold text-foreground">{template.title}</h3>
                 <p className="mt-1 text-xs text-muted-foreground">{template.detail}</p>
-                <div className="mt-4 flex items-center gap-1.5 text-[11px] font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
-                  Start a board <ArrowRight className="size-3" />
+                <div className="mt-4 flex items-center gap-1.5 text-[11px] font-medium text-primary opacity-70 transition-opacity group-hover:opacity-100">
+                  {user ? "Create from template" : "Use this template"} <ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" />
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </section>
