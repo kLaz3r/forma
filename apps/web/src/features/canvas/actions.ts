@@ -70,6 +70,16 @@ export function deleteSelectedElements(runtime: BoardRuntime): void {
       }
     }
   }
+  for (const element of all) {
+    if (
+      element.type === "text" &&
+      element.containerId &&
+      deletedSet.has(element.containerId) &&
+      !deletedSet.has(element.id)
+    ) {
+      patchElement(runtime.doc, element.id, { containerId: null });
+    }
+  }
   deleteElements(runtime.doc, ids);
   runtime.history.stopCapturing();
   state.clearSelection();

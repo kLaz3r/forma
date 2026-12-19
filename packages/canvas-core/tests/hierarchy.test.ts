@@ -5,6 +5,7 @@ import {
   createElements,
   createFrameElement,
   createShapeElement,
+  createTextElementInShape,
   expandGroupSelection,
   expandSelectionForMovement,
   frameContents,
@@ -69,6 +70,70 @@ describe("groups", () => {
     expect(pasted[0]?.groupId).not.toBe("grp1");
     const first = pasted[0];
     expect(first && first.type !== "connector" ? first.x : null).toBe(20);
+  });
+});
+
+describe("text inside shapes", () => {
+  it("creates centered, container-bound text sized for a shape", () => {
+    const shape = createShapeElement("rectangle", {
+      id: "shape1",
+      x: 100,
+      y: 100,
+      z: "a1",
+      width: 200,
+      height: 120,
+    });
+    const text = createTextElementInShape(shape, {
+      id: "text1",
+      z: "a2",
+      groupId: "grp1",
+    });
+    expect(text).toMatchObject({
+      type: "text",
+      containerId: "shape1",
+      groupId: "grp1",
+      rotation: 0,
+    });
+    expect(text.style.textAlign).toBe("center");
+    expect(text.width).toBeLessThan(shape.width);
+    expect(text.x + text.width / 2).toBeCloseTo(shape.x + shape.width / 2, 1);
+    expect(text.y + text.height / 2).toBeCloseTo(shape.y + shape.height / 2, 1);
+  });
+
+  it("narrows text boxes for ellipses and diamonds and inherits shape rotation", () => {
+    const rect = createShapeElement("rectangle", { id: "r", x: 0, y: 0, z: "a1", width: 200, height: 120, rotation: 20 });
+    const ellipse = createShapeElement("ellipse", { id: "e", x: 0, y: 0, z: "a1", width: 200, height: 120 });
+    const diamond = createShapeElement("diamond", { id: "d", x: 0, y: 0, z: "a1", width: 200, height: 120 });
+    const rectText = createTextElementInShape(rect, { id: "tr", z: "a2" });
+    const ellipseText = createTextElementInShape(ellipse, { id: "te", z: "a2" });
+    const diamondText = createTextElementInShape(diamond, { id: "td", z: "a2" });
+    expect(rectText.rotation).toBe(20);
+    expect(ellipseText.width).toBeLessThan(rectText.width);
+    expect(diamondText.width).toBeLessThan(ellipseText.width);
+  });
+
+  it("remaps or drops container ids when pasting", () => {
+    const doc = new Y.Doc();
+    const shape = createShapeElement("rectangle", { id: "s1", x: 0, y: 0, z: "a1", width: 200, height: 120 });
+    const text = createTextElementInShape(shape, { id: "t1", z: "a2", groupId: "g1" });
+    createElements(doc, [{ ...shape, groupId: "g1" }, text]);
+    const copied = materializeElements(doc);
+    let counter = 0;
+    const pasted = preparePaste(copied, {
+      offset: 30,
+      newId: () => `new${(counter += 1)}`,
+      zKeys: ["b1", "b2"],
+    });
+    const pastedShape = pasted.find((element) => element.type === "rectangle");
+    const pastedText = pasted.find((element) => element.type === "text");
+    expect(pastedText?.type === "text" ? pastedText.containerId : null).toBe(pastedShape?.id);
+
+    const textOnly = preparePaste([text], {
+      offset: 10,
+      newId: () => "only",
+      zKeys: ["b1"],
+    });
+    expect(textOnly[0]?.type === "text" ? textOnly[0].containerId : "missing").toBeUndefined();
   });
 });
 

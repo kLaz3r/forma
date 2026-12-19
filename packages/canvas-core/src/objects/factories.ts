@@ -1,5 +1,10 @@
 import { rectCenter, rotatedRectBounds, type Rect } from "../geometry/rect";
-import { estimateTextHeight, TEXT_PADDING } from "./text-metrics";
+import {
+  estimateTextHeight,
+  TEXT_CONTAINER_PADDING,
+  TEXT_PADDING,
+} from "./text-metrics";
+import { roundTo } from "../geometry/math";
 import type {
   CanvasElement,
   ConnectorElement,
@@ -128,6 +133,9 @@ export interface CreateTextOptions {
   height?: number;
   rotation?: number;
   style?: Partial<ElementStyle>;
+  groupId?: string;
+  frameId?: string;
+  containerId?: string;
 }
 
 export function createTextElement(options: CreateTextOptions): TextElement {
@@ -149,7 +157,64 @@ export function createTextElement(options: CreateTextOptions): TextElement {
     z: options.z,
     style,
     text,
+    ...(options.groupId ? { groupId: options.groupId } : {}),
+    ...(options.frameId ? { frameId: options.frameId } : {}),
+    ...(options.containerId ? { containerId: options.containerId } : {}),
   };
+}
+
+/** Position that centres a text box of the given size inside a shape. */
+export function getCenteredTextPosition(
+  shape: ShapeElement,
+  width: number,
+  height: number,
+): { x: number; y: number } {
+  return {
+    x: roundTo(shape.x + shape.width / 2 - width / 2, 2),
+    y: roundTo(shape.y + shape.height / 2 - height / 2, 2),
+  };
+}
+
+/**
+ * Creates a centered text element sized to fit inside a shape. Ellipses and
+ * diamonds get a narrower text box so text stays within the visible interior.
+ */
+export function createTextElementInShape(
+  shape: ShapeElement,
+  options: {
+    id: string;
+    z: string;
+    text?: string;
+    style?: Partial<ElementStyle>;
+    groupId?: string;
+  },
+): TextElement {
+  const fontSize = options.style?.fontSize ?? DEFAULT_STYLES.text.fontSize;
+  const widthFactor =
+    shape.type === "ellipse" ? 0.76 : shape.type === "diamond" ? 0.62 : 1;
+  const width = Math.max(
+    24,
+    roundTo(shape.width * widthFactor - TEXT_CONTAINER_PADDING * 2, 2),
+  );
+  const text = (options.text ?? "").slice(0, 10_000);
+  const height = Math.max(
+    fontSize * 1.3 + TEXT_PADDING * 2,
+    estimateTextHeight(text || " ", fontSize, width),
+  );
+  const position = getCenteredTextPosition(shape, width, height);
+  return createTextElement({
+    id: options.id,
+    x: position.x,
+    y: position.y,
+    width,
+    height,
+    rotation: shape.rotation,
+    z: options.z,
+    text,
+    style: { ...options.style, textAlign: "center" },
+    ...(options.groupId ? { groupId: options.groupId } : {}),
+    containerId: shape.id,
+  });
 }
 
 export interface CreateStickyOptions {

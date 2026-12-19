@@ -42,6 +42,9 @@ export function normalizeComponentElements(
     delete copy.locked;
     delete copy.hidden;
     if (copy.frameId && !selectedIds.has(copy.frameId)) delete copy.frameId;
+    if (copy.type === "text" && copy.containerId && !selectedIds.has(copy.containerId)) {
+      delete copy.containerId;
+    }
     if (copy.type === "connector") {
       if (copy.start.elementId && !selectedIds.has(copy.start.elementId)) {
         copy.start.elementId = null;

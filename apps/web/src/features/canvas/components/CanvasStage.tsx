@@ -16,17 +16,21 @@ import {
   createStickyElement,
   computeSnapMove,
   createTextElement,
+  createTextElementInShape,
   cropImageElement,
   DEFAULT_SIZES,
   distance,
+  elementContainsPoint,
   estimateTextHeight,
   expandGroupSelection,
   expandSelectionForMovement,
   frameContents,
   getCanvasPalette,
+  getCenteredTextPosition,
   getElementBounds,
   getElementCenter,
   hitTestAtPoint,
+  isShapeElement,
   lookupFromElements,
   marqueeHits,
   materializeElements,
@@ -468,12 +472,14 @@ export function CanvasStage() {
     const doc = runtime.doc;
     runtime.history.stopCapturing();
     let changed = false;
+    const transformedIds = new Set<string>();
     for (const node of transformer.nodes()) {
       const group = node as KonvaGroup;
       const id = group.getAttr("elementId");
       if (typeof id !== "string") continue;
       const element = readElement(doc, id);
       if (!element || element.type === "connector") continue;
+      transformedIds.add(id);
       const transformed = readTransformedBox(group, element);
       const patch: ElementPatch = {
         x: transformed.x,
@@ -501,6 +507,28 @@ export function CanvasStage() {
       group.scaleX(1);
       group.scaleY(1);
       changed = true;
+    }
+    if (transformedIds.size > 0) {
+      const elements = materializeElements(doc);
+      for (const element of elements) {
+        if (element.type !== "text" || !element.containerId) continue;
+        if (!transformedIds.has(element.containerId)) continue;
+        const container = elements.find((candidate) => candidate.id === element.containerId);
+        if (!container || !isShapeElement(container)) continue;
+        const position = getCenteredTextPosition(container, element.width, element.height);
+        if (
+          Math.abs(element.x - position.x) > 0.01 ||
+          Math.abs(element.y - position.y) > 0.01 ||
+          Math.abs(element.rotation - container.rotation) > 0.01
+        ) {
+          patchElement(doc, element.id, {
+            x: position.x,
+            y: position.y,
+            rotation: container.rotation,
+          });
+          changed = true;
+        }
+      }
     }
     runtime.history.stopCapturing();
     if (changed) runtime.notifyLocalEdit();
@@ -965,6 +993,53 @@ export function CanvasStage() {
               height: Math.max(minimum, raw.height),
             };
             if (state.snapToGrid) rect = snapRectToGrid(rect, SNAP_GRID_SIZE);
+          }
+          if (gesture.tool === "text" && !dragged) {
+            const spatial = spatialIndexRef.current;
+            const hits = hitTestAtPoint(spatial.lookup, spatial.index, start, {});
+            const top = hits[0];
+            if (
+              top &&
+              top.type === "text" &&
+              !top.locked &&
+              !top.hidden &&
+              top.containerId
+            ) {
+              const container = readElement(doc, top.containerId);
+              if (
+                container &&
+                isShapeElement(container) &&
+                !container.locked &&
+                !container.hidden &&
+                elementContainsPoint(container, start)
+              ) {
+                runtime.history.stopCapturing();
+                state.setSelection([top.id, container.id]);
+                state.setEditingId(top.id);
+                return;
+              }
+            }
+            const shape = hits.find(
+              (element) =>
+                !element.locked && !element.hidden && isShapeElement(element),
+            );
+            if (shape && isShapeElement(shape)) {
+              const id = createElementId();
+              const z = nextTopZ(doc);
+              const groupId = shape.groupId ?? createElementId();
+              const createdText = createTextElementInShape(shape, { id, z, groupId });
+              runtime.history.stopCapturing();
+              createElement(doc, createdText);
+              if (!shape.groupId) {
+                patchElement(doc, shape.id, { groupId });
+              }
+              syncFrameMembership(doc, [id]);
+              runtime.history.stopCapturing();
+              runtime.notifyLocalEdit();
+              state.setSelection([id]);
+              state.setEditingId(id);
+              return;
+            }
           }
           const id = createElementId();
           const z = nextTopZ(doc);

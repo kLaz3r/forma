@@ -2,6 +2,8 @@
 export const TEXT_LINE_HEIGHT = 1.3;
 export const TEXT_PADDING = 4;
 export const STICKY_PADDING = 14;
+/** Horizontal breathing room kept between text and its containing shape. */
+export const TEXT_CONTAINER_PADDING = 12;
 
 /** Rough average glyph width factor for common sans-serif fonts. */
 const CHAR_WIDTH_FACTOR = 0.56;

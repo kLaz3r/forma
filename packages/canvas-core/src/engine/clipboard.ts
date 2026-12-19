@@ -65,6 +65,10 @@ export function preparePaste(
     const style = { ...element.style };
     const groupId = element.groupId ? remapGroupId(element.groupId) : undefined;
     const mappedFrameId = element.frameId ? idMap.get(element.frameId) : undefined;
+    const mappedContainerId =
+      element.type === "text" && element.containerId
+        ? idMap.get(element.containerId)
+        : undefined;
     const next = {
       ...element,
       id,
@@ -72,8 +76,10 @@ export function preparePaste(
       style,
       ...(groupId ? { groupId } : {}),
       ...(mappedFrameId ? { frameId: mappedFrameId } : {}),
+      ...(mappedContainerId ? { containerId: mappedContainerId } : {}),
     };
     if (!mappedFrameId) delete next.frameId;
+    if (!mappedContainerId && "containerId" in next) delete next.containerId;
     if (isConnectorElement(element)) {
       return {
         ...next,

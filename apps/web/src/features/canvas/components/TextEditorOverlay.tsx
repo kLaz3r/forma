@@ -6,6 +6,8 @@ import {
   ensureElementYText,
   estimateTextHeight,
   getCanvasPalette,
+  getCenteredTextPosition,
+  isShapeElement,
   LOCAL_ORIGIN,
   mapCanvasColor,
   MAX_STICKY_LENGTH,
@@ -16,6 +18,7 @@ import {
   TEXT_LINE_HEIGHT,
   TEXT_PADDING,
   updateElementText,
+  type ElementPatch,
   type TextElement,
   type StickyElement,
 } from "@forma/canvas-core";
@@ -153,8 +156,25 @@ function TextEditorArea({
         current.style.fontSize * 1.3 + 8,
         estimateTextHeight(text || " ", current.style.fontSize, current.width),
       );
-      if (Math.abs(height - current.height) > 0.5) {
-        patchElement(runtime.doc, editingId, { height }, LOCAL_ORIGIN);
+      const patch: ElementPatch = {};
+      if (Math.abs(height - current.height) > 0.5) patch.height = height;
+      if (current.containerId) {
+        const container = readElement(runtime.doc, current.containerId);
+        if (container && isShapeElement(container)) {
+          const position = getCenteredTextPosition(container, current.width, height);
+          if (
+            Math.abs(position.x - current.x) > 0.01 ||
+            Math.abs(position.y - current.y) > 0.01 ||
+            Math.abs(container.rotation - current.rotation) > 0.01
+          ) {
+            patch.x = position.x;
+            patch.y = position.y;
+            patch.rotation = container.rotation;
+          }
+        }
+      }
+      if (Object.keys(patch).length > 0) {
+        patchElement(runtime.doc, editingId, patch, LOCAL_ORIGIN);
         runtime.notifyLocalEdit();
       }
     },

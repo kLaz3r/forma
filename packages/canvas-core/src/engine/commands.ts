@@ -149,6 +149,8 @@ export interface ElementPatch {
   groupId?: string | null;
   /** Parent frame id; `null` removes the element from its frame. */
   frameId?: string | null;
+  /** Host shape id for centered text; `null` detaches it. */
+  containerId?: string | null;
 }
 
 function applyPatch(current: CanvasElement, patch: ElementPatch): CanvasElement {
@@ -167,6 +169,10 @@ function applyPatch(current: CanvasElement, patch: ElementPatch): CanvasElement 
   if (patch.frameId !== undefined) {
     if (patch.frameId === null) delete next.frameId;
     else next.frameId = patch.frameId;
+  }
+  if (patch.containerId !== undefined) {
+    if (patch.containerId === null) delete next.containerId;
+    else next.containerId = patch.containerId;
   }
 
   if (isConnectorElement(current)) {

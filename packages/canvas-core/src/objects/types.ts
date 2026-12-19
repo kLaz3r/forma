@@ -67,6 +67,8 @@ const layerFields = {
   groupId: elementIdSchema.optional(),
   /** Id of the frame that contains this element. */
   frameId: elementIdSchema.optional(),
+  /** Id of the shape that hosts this text element (centered text-in-shape). */
+  containerId: elementIdSchema.optional(),
 };
 
 const shapeBaseFields = {
@@ -226,6 +228,10 @@ export type BoxElement = Exclude<CanvasElement, ConnectorElement>;
 
 export function isShapeType(type: ElementType): type is ShapeElement["type"] {
   return type === "rectangle" || type === "ellipse" || type === "diamond";
+}
+
+export function isShapeElement(element: CanvasElement): element is ShapeElement {
+  return isShapeType(element.type);
 }
 
 export function isTextualElement(
