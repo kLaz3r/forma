@@ -26,7 +26,8 @@ the [user guide](docs/user-guide.md) and [user journey diagram](docs/diagrams/us
 | [Collaboration](docs/collaboration.md) | Yjs document model, collaborative text/comments, undo, WebSocket auth, guest tokens, read-only enforcement, revalidation, Postgres sync relay, persistence, snapshots, offline/reconnect |
 | [Database](docs/database.md) | Full ERD, every table/enum/constraint/index, authorisation model, cascades, migrations, local/production DB notes |
 | [API reference](docs/api.md) | REST conventions, error codes, auth modes, rate limits, every endpoint and curl examples, WebSocket overview |
-| [Deployment](docs/deployment.md) | Vercel web + Vercel function collaboration server (or container), Neon, private Blob, Resend, env vars, migrations, smoke checks, troubleshooting |
+| [Deployment](docs/deployment.md) | Vercel web + Vercel function collaboration server (or container), Neon, private Blob, Resend, OAuth, env vars, migrations, smoke checks, troubleshooting |
+| [Operations](docs/operations.md) | Health/metrics endpoints, structured logs/error reporting, backups/restore, migration rollback, orphan asset cleanup, audit log, quotas, rate-limit fallback, security headers |
 | [Development](docs/development.md) | Local setup, scripts, repo tour, conventions, contributor workflows, debugging, seeding/benchmarking |
 | [Security](docs/security.md) | Trust boundaries, authn/authz matrix, guest/token/invite/upload security, offline cache privacy, hardening notes |
 | [Testing](docs/testing.md) | Test pyramid, suites/counts, helpers, CI, writing tests, coverage gaps |
@@ -83,12 +84,21 @@ the [user guide](docs/user-guide.md) and [user journey diagram](docs/diagrams/us
   WebP (GIF preserved); server validates real bytes/dimensions with `sharp`;
   private Vercel Blob in production or local disk in development; Yjs stores
   only `assetId` + geometry; PNG/SVG exports embed images.
+- **Accounts & access**: email/password with password reset, email verification
+  (Resend or logged outbox), optional GitHub/Google OAuth, account deletion
+  (owned workspaces removed, boards in other workspaces transferred), and a
+  workspace **Activity log** audit trail for owners.
 - **Security**: Better Auth sessions validated server-side, explicit board
   membership, guest link re-validation, short-lived board-scoped WebSocket
   tokens (no role claim), read-only enforcement, server-side role checks at
   connect and during revalidation, Postgres invalidation notifications, Zod
-  validation, consistent error envelopes, shared Postgres rate limits, private
+  validation, consistent error envelopes, shared Postgres rate limits with
+  bounded in-process fallback, CSP/HSTS/security headers, server-side Yjs
+  document schema/limit enforcement, per-workspace/board quotas, private
   validated assets, no secrets in the repo.
+- **Operations**: `/api/health` and collab `/health` + `/metrics`, structured
+  JSON logs with request ids, optional `FORMA_ERROR_REPORT_URL` forwarding,
+  orphan asset cleanup script, backup/restore and migration rollback runbook.
 - **Polished, responsive UI**: engaging animated landing page with product
   preview and template cards, auth forms, dashboard with URL-synced filters and
   SVG thumbnails, workspace/board dialogs, share/history/member dialogs, layers/
@@ -181,7 +191,9 @@ Termux), scripts, workflows and debugging.
 | `BLOB_READ_WRITE_TOKEN` | web | Private Vercel Blob token for image uploads (auto-added when a store is connected; use static token mode for current driver detection) |
 | `ASSET_STORAGE_DRIVER` | web | `local` or `vercel-blob`; defaults to blob with token else local |
 | `ASSET_LOCAL_DIR` | web | Local upload directory (default `.data/uploads`) |
-| `RESEND_API_KEY`, `EMAIL_FROM` | web | Optional email delivery for invitations; without key emails are logged/outboxed |
+| `RESEND_API_KEY`, `EMAIL_FROM` | web | Optional email delivery for invitations, password resets and verification; without key emails are logged/outboxed |
+| `GITHUB_CLIENT_ID`/`SECRET`, `GOOGLE_CLIENT_ID`/`SECRET` | web | Optional social sign-in providers (buttons appear only when configured) |
+| `FORMA_ERROR_REPORT_URL`, `FORMA_ERROR_REPORT_TOKEN` | web + collab | Optional structured error forwarding to an external collector |
 
 Full production setup: [Deployment guide](docs/deployment.md).
 
@@ -200,6 +212,8 @@ Full production setup: [Deployment guide](docs/deployment.md).
 | `pnpm db:generate` / `db:migrate` / `db:reset` | Drizzle migrations |
 | `pnpm --filter @forma/web demo:seed you@example.com` | Seed demo workspace + board for an existing user |
 | `pnpm --filter @forma/web bench` | Run canvas-core benchmark |
+| `pnpm --filter @forma/web bench:budget` | CI performance budget (500-element operations) |
+| `pnpm --filter @forma/web cleanup:assets [--dry-run]` | Delete unreferenced stored images older than the grace window |
 
 > **Termux note:** Next.js runs in webpack mode (`next dev --webpack`,
 > `next build --webpack`) because Turbopack has no native Android/Termux
@@ -209,13 +223,14 @@ Full production setup: [Deployment guide](docs/deployment.md).
 
 | Suite | Tool | Approx. tests | Covers |
 | --- | --- | ---: | --- |
-| `packages/shared` | Vitest | 12 | Role helpers, limits, validation schemas |
-| `packages/canvas-core` | Vitest | 129 | Geometry/viewport, schemas/factories, connectors/images/text, hierarchy/text-in-shape, comments, layers, arrange, commands, undo/redo, clipboard, SVG export, 500-element scale |
+| `packages/shared` | Vitest | 12 | Role helpers, limits, validation schemas, presence colour helpers |
+| `packages/canvas-core` | Vitest | 129 | Geometry/viewport, schemas/factories, connectors/images/text, hierarchy/text-in-shape, comments, layers, arrange, commands, undo/redo, clipboard, SVG export, 500-element scale, viewport culling |
 | `packages/collaboration` | Vitest | 14 | Token sign/verify incl. guest claims, stateless messages, awareness guards |
-| `apps/web` unit | Vitest + RTL | 55 | Auth forms, tool palette, cursors, canvas logic, store, offline cache, templates, filters, context toolbar/menus, comments, command palette, route errors |
-| `apps/web` integration | Vitest + real PostgreSQL | 49 | Auth, workspaces, boards, permissions, member/guest invite links, guest boards/templates, email invitations, components, snapshots, previews, asset uploads, rate limits, migrations/constraints |
-| `apps/collaboration` integration | Vitest + real Hocuspocus/WebSockets/Postgres | 17 | Auth matrix incl. guests/revocation/expiry, live sync, read-only, awareness, persistence/snapshots, merge-before-write, revalidation, reconnect |
-| `apps/web/e2e` | Playwright (Chromium) | 4 specs | Register→board workflow/exports, live collaboration, access control, reconnect convergence |
+| `apps/web` unit | Vitest + RTL | 56 | Auth forms, tool palette, cursors, canvas logic, store, offline cache, templates, filters, context toolbar/menus, comments, command palette, route errors, rate-limit fallback |
+| `apps/web` integration | Vitest + real PostgreSQL | 55 | Auth, workspaces, boards, permissions, member/guest invite links, guest boards/templates, email invitations, components, snapshots, previews, asset uploads, rate limits, migrations/constraints, health, audit log, quotas, password reset/verification/account deletion |
+| `apps/collaboration` integration | Vitest + real Hocuspocus/WebSockets/Postgres | 21 | Auth matrix incl. guests/revocation/expiry, live sync, read-only, awareness, persistence/snapshots, merge-before-write, revalidation, reconnect, two-instance relay, health/metrics, document limits |
+| `apps/web/e2e` | Playwright (Chromium) | 14 tests (9 specs) | Register→board workflow/exports, live collaboration, access control, reconnect, guest/template flows, comments/components, 500-element performance budget, axe accessibility, visual regression |
+| `bench:budget` | tsx (CI) | 7 checks | 500-element canvas-core performance budgets |
 
 ```bash
 pnpm test:unit

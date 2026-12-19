@@ -36,9 +36,9 @@ export function UserMenu({ user }: { user: UserDto }) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label="Open account menu"
           className="flex items-center gap-2 rounded-full p-0.5 transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-ring"
         >
+          <span className="sr-only">Open account menu</span>
           <Avatar name={user.name} src={user.avatarUrl} seed={user.id} size="md" />
         </button>
       </DropdownMenuTrigger>

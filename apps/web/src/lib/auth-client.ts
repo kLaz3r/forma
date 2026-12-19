@@ -15,3 +15,19 @@ export async function signOut(): Promise<void> {
     await clearBoardCacheStore();
   }
 }
+
+/** Deletes the signed-in account and clears local board data. */
+export async function deleteAccount(password?: string) {
+  const result = await authClient.deleteUser({
+    ...(password && password.length > 0 ? { password } : {}),
+    callbackURL: "/",
+  });
+  if (!result.error) {
+    try {
+      await clearBoardCacheStore();
+    } catch {
+      // Storage may be unavailable; account deletion already succeeded.
+    }
+  }
+  return result;
+}

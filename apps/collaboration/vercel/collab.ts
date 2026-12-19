@@ -1,5 +1,6 @@
 import { createDb } from "@forma/db";
 import { loadEnv, loadEnvFiles } from "../src/env";
+import { logError } from "../src/observability";
 import { createCollabServer } from "../src/rooms/collabServer";
 
 // Vercel Node.js Functions accept an exported `http.Server` and route both
@@ -16,7 +17,7 @@ const env = loadEnv(process.env, {
 const { db, pool } = createDb(env.databaseUrl, {
   max: 5,
   onPoolError: (error) => {
-    console.error("[collab] idle database client error:", error.message);
+    logError("idle_database_client_error", error);
   },
 });
 

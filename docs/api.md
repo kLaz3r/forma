@@ -84,7 +84,7 @@ invite-link row on every request.
 | Guest board creation | `guest-board-create:<ip>` | 10/min |
 
 Limits use shared Postgres counters; if the DB is temporarily unavailable the
-limiter fails open and logs.
+limiter falls back to a bounded per-instance in-memory fixed window and logs.
 
 ### Validation and formats
 

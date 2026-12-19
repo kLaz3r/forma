@@ -200,6 +200,10 @@ export function ComponentsPanel() {
                         <img
                           src={preview}
                           alt=""
+                          width={80}
+                          height={56}
+                          loading="lazy"
+                          decoding="async"
                           draggable={false}
                           className="max-h-full max-w-full object-contain"
                         />

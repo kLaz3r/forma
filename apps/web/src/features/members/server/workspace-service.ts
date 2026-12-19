@@ -3,6 +3,7 @@ import { users, workspaceMembers, workspaces, type Database } from "@forma/db";
 import type { WorkspaceMemberDto, WorkspaceRole } from "@forma/shared";
 import { ApiError } from "@/lib/server/api";
 import { requireWorkspaceAccess } from "@/features/workspaces/server/service";
+import { recordActivity } from "@/features/activity/server/service";
 
 interface WorkspaceMemberRow {
   userId: string;
@@ -127,6 +128,15 @@ export async function inviteWorkspaceMember(
     .values({ workspaceId, userId: target.id, role: "member" })
     .returning({ joinedAt: workspaceMembers.joinedAt });
   const joinedAt = inserted[0]?.joinedAt ?? new Date();
+  await recordActivity(db, {
+    workspaceId,
+    actorId: userId,
+    action: "workspace.member_added",
+    targetType: "user",
+    targetId: target.id,
+    targetLabel: target.name,
+    metadata: { email: target.email, role: "member" },
+  });
   return {
     userId: target.id,
     name: target.name,
@@ -152,6 +162,11 @@ export async function removeWorkspaceMember(
       "The workspace owner cannot be removed from their own workspace.",
     );
   }
+  const targetRows = await db
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, targetUserId))
+    .limit(1);
   const deleted = await db
     .delete(workspaceMembers)
     .where(
@@ -164,4 +179,12 @@ export async function removeWorkspaceMember(
   if (deleted.length === 0) {
     throw new ApiError(404, "NOT_FOUND", "Workspace member not found.");
   }
+  await recordActivity(db, {
+    workspaceId,
+    actorId: userId,
+    action: "workspace.member_removed",
+    targetType: "user",
+    targetId: targetUserId,
+    targetLabel: targetRows[0]?.name ?? null,
+  });
 }

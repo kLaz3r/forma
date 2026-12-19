@@ -1006,7 +1006,6 @@ export function CommandPaletteButton({ className }: { className?: string }) {
       <Button
         variant="outline"
         size="sm"
-        aria-label="Open command palette"
         data-testid="command-palette-button"
         className={cn("gap-1.5 text-muted-foreground", className)}
         onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}

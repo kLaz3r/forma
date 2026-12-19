@@ -13,7 +13,7 @@ import {
 } from "@forma/db";
 import { createEmptyDocumentState } from "@forma/collaboration";
 import { createElements, initDocument, materializeElements } from "@forma/canvas-core";
-import type { BoardDto, BoardRole, BoardTemplateId, Page } from "@forma/shared";
+import { LIMITS, type BoardDto, type BoardRole, type BoardTemplateId, type Page } from "@forma/shared";
 import { ApiError } from "@/lib/server/api";
 import {
   requireBoardAccess,
@@ -27,6 +27,7 @@ import { listBoardAssetPathnames } from "./assets";
 import { toIso } from "@/lib/server/dates";
 import { requireWorkspaceAccess } from "@/features/workspaces/server/service";
 import { createTemplateDocumentState } from "./templates";
+import { recordActivity } from "@/features/activity/server/service";
 
 interface BoardRow {
   id: string;
@@ -244,6 +245,22 @@ export interface CreateBoardInput {
  * an explicit board owner, an empty Yjs document is seeded, and all of it is
  * done in one transaction.
  */
+async function assertWorkspaceBoardQuota(
+  executor: Pick<Database, "execute">,
+  workspaceId: string,
+): Promise<void> {
+  const result = await executor.execute<{ count: number } & Record<string, unknown>>(
+    sql`select count(*)::int as count from boards where workspace_id = ${workspaceId}`,
+  );
+  if ((result.rows[0]?.count ?? 0) >= LIMITS.maxBoardsPerWorkspace) {
+    throw new ApiError(
+      409,
+      "CONFLICT",
+      `This workspace has reached the limit of ${LIMITS.maxBoardsPerWorkspace} boards.`,
+    );
+  }
+}
+
 export async function createBoard(
   db: Database,
   userId: string,
@@ -251,6 +268,7 @@ export async function createBoard(
 ): Promise<BoardDetail> {
   await requireWorkspaceAccess(db, userId, input.workspaceId, "member");
   const boardId = await db.transaction(async (tx) => {
+    await assertWorkspaceBoardQuota(tx, input.workspaceId);
     const inserted = await tx
       .insert(boards)
       .values({ workspaceId: input.workspaceId, createdBy: userId, title: input.title })
@@ -276,7 +294,18 @@ export async function createBoard(
       .where(eq(workspaces.id, input.workspaceId));
     return board.id;
   });
-  return getBoardDetail(db, userId, boardId, "viewer");
+  const detail = await getBoardDetail(db, userId, boardId, "viewer");
+  await recordActivity(db, {
+    workspaceId: input.workspaceId,
+    boardId,
+    actorId: userId,
+    action: "board.created",
+    targetType: "board",
+    targetId: boardId,
+    targetLabel: detail.board.title,
+    ...(input.template ? { metadata: { template: input.template } } : {}),
+  });
+  return detail;
 }
 
 /** Renames a board (editors and owners). */
@@ -292,6 +321,17 @@ export async function renameBoard(
     .update(workspaces)
     .set({ updatedAt: new Date() })
     .where(eq(workspaces.id, access.workspaceId));
+  const principal = toBoardPrincipal(actor);
+  await recordActivity(db, {
+    workspaceId: access.workspaceId,
+    boardId,
+    actorId: principal.kind === "user" ? principal.userId : null,
+    actorName: principal.kind === "guest" ? principal.name : null,
+    action: "board.renamed",
+    targetType: "board",
+    targetId: boardId,
+    targetLabel: title,
+  });
   return getBoardDetail(db, actor, boardId, "viewer");
 }
 
@@ -301,11 +341,25 @@ export async function renameBoard(
  * collaboration server closes remaining connections on its next revalidation.
  */
 export async function deleteBoard(db: Database, userId: string, boardId: string): Promise<void> {
-  await requireBoardAccess(db, userId, boardId, "owner");
+  const access = await requireBoardAccess(db, userId, boardId, "owner");
+  const titleRows = await db
+    .select({ title: boards.title })
+    .from(boards)
+    .where(eq(boards.id, boardId))
+    .limit(1);
   const assetPathnames = await listBoardAssetPathnames(db, boardId);
   await db.delete(boards).where(eq(boards.id, boardId));
   await notifyBoardAccessChanged(db, boardId);
   await deleteStoredAssets(assetPathnames);
+  await recordActivity(db, {
+    workspaceId: access.workspaceId,
+    boardId: null,
+    actorId: userId,
+    action: "board.deleted",
+    targetType: "board",
+    targetId: boardId,
+    targetLabel: titleRows[0]?.title ?? null,
+  });
 }
 
 /** Stars or unstars a board for the current user (any board member). */
@@ -332,11 +386,25 @@ export async function setBoardArchived(
   boardId: string,
   archived: boolean,
 ): Promise<BoardDetail> {
-  await requireBoardAccess(db, userId, boardId, "owner");
+  const access = await requireBoardAccess(db, userId, boardId, "owner");
+  const titleRows = await db
+    .select({ title: boards.title })
+    .from(boards)
+    .where(eq(boards.id, boardId))
+    .limit(1);
   await db
     .update(boards)
     .set({ archivedAt: archived ? new Date() : null })
     .where(eq(boards.id, boardId));
+  await recordActivity(db, {
+    workspaceId: access.workspaceId,
+    boardId,
+    actorId: userId,
+    action: archived ? "board.archived" : "board.restored",
+    targetType: "board",
+    targetId: boardId,
+    targetLabel: titleRows[0]?.title ?? null,
+  });
   return getBoardDetail(db, userId, boardId, "viewer");
 }
 
@@ -426,6 +494,7 @@ export async function duplicateBoard(
   }
 
   const newBoard = await db.transaction(async (tx) => {
+    await assertWorkspaceBoardQuota(tx, source.workspaceId);
     const inserted = await tx
       .insert(boards)
       .values({
@@ -464,7 +533,18 @@ export async function duplicateBoard(
       .where(eq(workspaces.id, source.workspaceId));
     return id;
   });
-  return getBoardDetail(db, userId, newBoard, "viewer");
+  const detail = await getBoardDetail(db, userId, newBoard, "viewer");
+  await recordActivity(db, {
+    workspaceId: source.workspaceId,
+    boardId: newBoard,
+    actorId: userId,
+    action: "board.duplicated",
+    targetType: "board",
+    targetId: newBoard,
+    targetLabel: copyTitle,
+    metadata: { sourceBoardId: boardId },
+  });
+  return detail;
 }
 
 /** Moves a board into another workspace (board owner, member of target workspace). */
@@ -481,6 +561,10 @@ export async function moveBoard(
     .from(boards)
     .where(eq(boards.id, boardId))
     .limit(1);
+  const previousWorkspaceId = currentRows[0]?.workspaceId;
+  if (previousWorkspaceId && previousWorkspaceId !== targetWorkspaceId) {
+    await assertWorkspaceBoardQuota(db, targetWorkspaceId);
+  }
   await db
     .update(boards)
     .set({ workspaceId: targetWorkspaceId, updatedAt: new Date() })
@@ -490,7 +574,6 @@ export async function moveBoard(
     .update(workspaces)
     .set({ updatedAt: now })
     .where(eq(workspaces.id, targetWorkspaceId));
-  const previousWorkspaceId = currentRows[0]?.workspaceId;
   if (previousWorkspaceId && previousWorkspaceId !== targetWorkspaceId) {
     await db
       .update(workspaces)
@@ -498,5 +581,16 @@ export async function moveBoard(
       .where(eq(workspaces.id, previousWorkspaceId));
   }
   await notifyBoardAccessChanged(db, boardId);
-  return getBoardDetail(db, userId, boardId, "viewer");
+  const movedDetail = await getBoardDetail(db, userId, boardId, "viewer");
+  await recordActivity(db, {
+    workspaceId: targetWorkspaceId,
+    boardId,
+    actorId: userId,
+    action: "board.moved",
+    targetType: "board",
+    targetId: boardId,
+    targetLabel: movedDetail.board.title,
+    metadata: { fromWorkspaceId: previousWorkspaceId ?? null, toWorkspaceId: targetWorkspaceId },
+  });
+  return movedDetail;
 }

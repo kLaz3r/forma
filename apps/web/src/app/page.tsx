@@ -201,7 +201,7 @@ export default async function LandingPage() {
                     <span className="flex size-6 items-center justify-center rounded-full bg-[#E11D48] text-[10px] font-semibold text-white ring-2 ring-card">
                       MK
                     </span>
-                    <span className="flex size-6 items-center justify-center rounded-full bg-[#16A34A] text-[10px] font-semibold text-white ring-2 ring-card">
+                    <span className="flex size-6 items-center justify-center rounded-full bg-[#15803D] text-[10px] font-semibold text-white ring-2 ring-card">
                       JT
                     </span>
                   </div>
@@ -407,7 +407,7 @@ export default async function LandingPage() {
                 </span>
                 <h3 className="mt-4 text-sm font-semibold text-foreground">{template.title}</h3>
                 <p className="mt-1 text-xs text-muted-foreground">{template.detail}</p>
-                <div className="mt-4 flex items-center gap-1.5 text-[11px] font-medium text-primary opacity-70 transition-opacity group-hover:opacity-100">
+                <div className="mt-4 flex items-center gap-1.5 text-[11px] font-medium text-primary">
                   {user ? "Create from template" : "Use this template"} <ArrowRight className="size-3 transition-transform group-hover:translate-x-0.5" />
                 </div>
               </Link>

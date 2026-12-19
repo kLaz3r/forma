@@ -208,7 +208,27 @@ export function useBoardConnection({
       },
       onPresence: (entries) => {
         if (!active) return;
-        useCanvasStore.getState().setPresence(entries);
+        // Disambiguate duplicate display names (e.g. guests choosing the same
+        // name) with a short stable id suffix so collaborators can tell them apart.
+        const selfName = useCanvasStore.getState().selfUser?.name;
+        const counts = new Map<string, number>();
+        if (selfName) counts.set(selfName, 1);
+        for (const entry of entries) {
+          counts.set(entry.state.user.name, (counts.get(entry.state.user.name) ?? 0) + 1);
+        }
+        const disambiguated = entries.map((entry) => {
+          const name = entry.state.user.name;
+          if ((counts.get(name) ?? 0) <= 1) return entry;
+          const suffix = entry.state.user.id.slice(-4);
+          return {
+            ...entry,
+            state: {
+              ...entry.state,
+              user: { ...entry.state.user, name: `${name} · ${suffix}` },
+            },
+          };
+        });
+        useCanvasStore.getState().setPresence(disambiguated);
       },
       onServerClose: () => {
         if (!active) return;

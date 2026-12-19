@@ -28,10 +28,25 @@ export function OfflineStatus() {
   const syncError = useCanvasStore((state) => state.syncError);
   const offlineStorageError = useCanvasStore((state) => state.offlineStorageError);
   const [retryPending, setRetryPending] = React.useState(false);
+  const [announcement, setAnnouncement] = React.useState("");
 
   React.useEffect(() => {
     if (status === "connected" || synced) setRetryPending(false);
   }, [status, synced]);
+
+  React.useEffect(() => {
+    if (accessRevoked) {
+      setAnnouncement("Your access to this board has changed.");
+    } else if (status === "disconnected" || saveState === "offline") {
+      setAnnouncement("Connection lost. You are offline; edits will sync when you reconnect.");
+    } else if (syncError) {
+      setAnnouncement(`Sync error: ${syncError}`);
+    } else if (synced) {
+      setAnnouncement("Connected. All changes are synced.");
+    } else {
+      setAnnouncement("Connecting to sync server.");
+    }
+  }, [status, saveState, synced, syncError, accessRevoked]);
 
   const retry = () => {
     setRetryPending(true);
@@ -57,6 +72,15 @@ export function OfflineStatus() {
 
   return (
     <>
+      <div
+        className="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="sync-announcement"
+      >
+        {announcement}
+      </div>
       {!synced ? (
         <div
           data-testid="connection-overlay"

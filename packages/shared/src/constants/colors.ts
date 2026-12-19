@@ -1,13 +1,16 @@
-/** High-contrast palette used for live cursors and presence avatars. */
+/**
+ * High-contrast palette used for live cursors and presence avatars. Every
+ * colour meets WCAG AA (4.5:1) against white labels/initials.
+ */
 export const PRESENCE_COLORS = [
   "#E11D48", // rose
-  "#EA580C", // orange
-  "#D97706", // amber
-  "#16A34A", // green
-  "#0D9488", // teal
+  "#C2410C", // orange
+  "#A16207", // amber
+  "#15803D", // green
+  "#0F766E", // teal
   "#2563EB", // blue
   "#7C3AED", // violet
-  "#DB2777", // pink
+  "#BE185D", // pink
 ] as const;
 
 /** Deterministically picks a presence colour for a user id / email. */

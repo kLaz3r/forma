@@ -23,4 +23,15 @@ export const LIMITS = {
   /** Hocuspocus persistence debounce. */
   persistDebounceMs: 1_500,
   persistMaxDebounceMs: 8_000,
+  /** Maximum number of board/workspace rows kept per workspace. */
+  maxBoardsPerWorkspace: 100,
+  /** Per-board image quotas enforced at upload/finalize time. */
+  maxAssetsPerBoard: 200,
+  maxAssetStorageBytesPerBoard: 250 * 1024 * 1024,
+  /** Maximum number of canvas elements accepted in one board document. */
+  maxElementsPerBoard: 10_000,
+  /** Maximum number of comment threads accepted in one board document. */
+  maxCommentsPerBoard: 5_000,
+  /** Account-deletion / security activity retention. */
+  activityPageSize: 50,
 } as const;

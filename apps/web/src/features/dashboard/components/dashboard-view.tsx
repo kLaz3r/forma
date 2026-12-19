@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Activity,
   Archive,
   ChevronLeft,
   ChevronRight,
@@ -42,6 +43,7 @@ import {
   RenameDialog,
 } from "./dialogs";
 import { WorkspaceMembersDialog } from "./workspace-members-dialog";
+import { WorkspaceActivityDialog } from "@/features/activity/components/workspace-activity-dialog";
 
 const PAGE_LIMIT = 9;
 
@@ -54,6 +56,7 @@ type DialogState =
   | { type: "move-board"; board: BoardDto }
   | { type: "delete-workspace"; workspace: WorkspaceDto }
   | { type: "workspace-members"; workspace: WorkspaceDto }
+  | { type: "workspace-activity"; workspace: WorkspaceDto }
   | null;
 
 export function DashboardView({
@@ -328,6 +331,14 @@ export function DashboardView({
                           }
                         >
                           <Pencil /> Rename workspace
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            setDialog({ type: "workspace-activity", workspace: activeWorkspace })
+                          }
+                          data-testid="workspace-activity-menu-item"
+                        >
+                          <Activity /> Activity log
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
@@ -657,6 +668,15 @@ export function DashboardView({
           }}
           workspace={dialog.workspace}
           currentUserId={user.id}
+        />
+      ) : null}
+      {dialog?.type === "workspace-activity" ? (
+        <WorkspaceActivityDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setDialog(null);
+          }}
+          workspace={dialog.workspace}
         />
       ) : null}
     </div>

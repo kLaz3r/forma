@@ -176,8 +176,9 @@ flowchart TD
 - **Rate limiting** shared in Postgres (`rate_limits`, atomic upsert) keyed by
   user/principal/token/IP as appropriate: collab tokens 60/min, invites/links
   30/min, uploads 60/min, guest joins 30/min/token, guest board creation
-  10/min/IP, plus Better Auth auth rules. Limiter fails open if DB unavailable
-  and logs the error.
+  10/min/IP, plus Better Auth auth rules. If the shared DB store is
+  unavailable, a bounded per-instance in-memory fixed window with the same
+  limit/key takes over and the error is logged.
 - **CSRF/same-site**: session and guest cookies are `SameSite=Lax`, httpOnly,
   `Secure` in production; mutations are same-origin JSON/multipart from the app.
   No cross-site CORS is enabled for API routes.
@@ -241,21 +242,46 @@ flowchart TD
 - Vercel Blob store should be **private**; don't use public blob URLs for board
   images.
 
-## 10. Known limitations and future hardening
+## 10. Hardening implemented and remaining limitations
 
-- Guest display names are self-chosen and unverified; they can duplicate names
-  (UI shows colours/presence ids). No email verification step is enforced.
-- No MFA/OAuth/password reset flow; no account deletion UI.
-- Rate limiter fails open during DB outage (availability trade-off).
-- WebSocket updates are binary Yjs payloads not field-validated server-side;
-  security relies on auth, read-only enforcement, size limits and trusted
-  client commands. A malicious editor can still put arbitrary/schema-invalid
-  data in Yjs; other clients validate and ignore invalid elements.
+- **Security headers**: `next.config.ts` sets a strict CSP (`default-src
+  'self'`, `object-src 'none'`, `frame-ancestors 'none'`, WebSocket connect
+  sources, `upgrade-insecure-requests` in production), HSTS, `X-Frame-Options:
+  DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` and
+  `Cross-Origin-Opener-Policy`. Inline styles/scripts are still allowed
+  (`'unsafe-inline'`) because of Next.js hydration and the theme bootstrap;
+  moving to nonce-based CSP is future work.
+- **Rate limiter fallback**: when Postgres is unavailable, a bounded
+  per-instance in-memory fixed-window limiter enforces the same key/limit
+  instead of failing open across all requests. Fallback state is per-instance
+  and resets on restart.
+- **Server-side document validation**: the collaboration server removes
+  schema-invalid element maps and enforces element/comment limits before load
+  and before every store (invalid entries and excess over-limit entries are
+  deleted from the CRDT, logged and counted in metrics). WebSocket payloads
+  remain binary Yjs, so this is limit/schema enforcement rather than semantic
+  business validation; clients still validate before rendering.
+- **Multi-factor auth** is still not implemented (email/password, password
+  reset, optional email verification, optional GitHub/Google OAuth and account
+  deletion are implemented).
+- Email verification is available and sent on sign-up, but `requireEmail
+  Verification` is intentionally not enforced so existing accounts and guests
+  keep working; the settings page shows verification status and resend action.
+- OAuth providers are opt-in via environment variables; without them only
+  email/password and guest flows are shown.
+- **Account deletion** removes owned workspaces/boards and transfers boards
+  created in other workspaces to the workspace owner; stored assets are
+  deleted best-effort.
+- **Guest display names** are self-chosen and unverified; duplicate display
+  names are disambiguated in presence/cursors with a short stable id suffix,
+  and presence colours are WCAG AA contrast-checked.
+- **Audit log**: workspace owners can view security-relevant activity in
+  `workspace_activity` via **Activity log** / `GET /api/workspaces/:id/activity`.
+  It covers membership, invitations, links, board lifecycle and snapshot
+  restores, not every canvas edit.
+- **Quotas** limit boards per workspace (100), assets per board (200 / 250 MB),
+  elements per board (10,000) and comment threads (5,000).
 - Invitation/share links are bearer tokens; anyone with the URL can use an
   active guest link. Use expiry/revocation and avoid sharing public channels.
-- Admin/audit trails are limited to invitation/email outbox rows; no full
-  security audit log.
-- No CSP/explicit HSTS configuration in `next.config.ts` beyond Vercel defaults
-  and per-response headers; add headers if deploying behind another proxy.
 - Guest-started boards create synthetic user rows for FK ownership; these have
   no credentials and are hidden from account flows.

@@ -45,6 +45,7 @@ describe("migrations on a clean database", () => {
       "sessions",
       "users",
       "verifications",
+      "workspace_activity",
       "workspace_members",
       "workspaces",
     ]);

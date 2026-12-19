@@ -25,6 +25,7 @@ import {
 } from "@/lib/server/board-access";
 import { notifyBoardAccessChanged } from "@/lib/server/collab-notify";
 import { getBoardDetail, type BoardDetail } from "@/features/boards/server/service";
+import { recordActivity } from "@/features/activity/server/service";
 
 interface LinkRow {
   id: string;
@@ -105,6 +106,17 @@ export async function createBoardInviteLink(
     });
   const row = inserted[0];
   if (!row) throw new ApiError(500, "INTERNAL_ERROR", "Could not create the invite link.");
+  await recordActivity(db, {
+    workspaceId: access.workspaceId,
+    boardId,
+    actorId: principal.kind === "user" ? principal.userId : null,
+    actorName: principal.kind === "guest" ? principal.name : null,
+    action: "board.link_created",
+    targetType: "invite_link",
+    targetId: row.id,
+    targetLabel: `${row.kind} link (${row.role})`,
+    metadata: { kind: row.kind, role: row.role, expiresAt: row.expiresAt?.toISOString() ?? null },
+  });
   return toDto(row);
 }
 
@@ -115,7 +127,8 @@ export async function revokeBoardInviteLink(
   boardId: string,
   linkId: string,
 ): Promise<void> {
-  await requireBoardAccessForActor(db, actor, boardId, "owner");
+  const access = await requireBoardAccessForActor(db, actor, boardId, "owner");
+  const principal = toBoardPrincipal(actor);
   const deleted = await db
     .delete(boardInviteLinks)
     .where(
@@ -131,6 +144,15 @@ export async function revokeBoardInviteLink(
   }
   // Close open guest connections immediately when a guest link is revoked.
   await notifyBoardAccessChanged(db, boardId);
+  await recordActivity(db, {
+    workspaceId: access.workspaceId,
+    boardId,
+    actorId: principal.kind === "user" ? principal.userId : null,
+    actorName: principal.kind === "guest" ? principal.name : null,
+    action: "board.link_revoked",
+    targetType: "invite_link",
+    targetId: linkId,
+  });
 }
 
 export type InvitePreviewResult =

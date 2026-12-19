@@ -139,7 +139,7 @@ See [API reference](api.md) for methods, payloads and examples.
 | `src/lib/server/board-access.ts` | `BoardActor` = user id or `BoardPrincipal` (user/guest); `requireBoardAccess`, `requirePrincipalBoardAccess`, `requireBoardAccessForActor`, `resolveRequestBoardActor`, `requireRequestBoardAccess`, rate-limit key helper. |
 | `src/lib/server/guard.ts` | `requireUser(request)` for account-only endpoints. |
 | `src/lib/server/api.ts` | `ApiError`, consistent error envelope, JSON/query validation, UUID guards, `route()` wrapper. |
-| `src/lib/server/rate-limit.ts` | Postgres fixed-window limiter (atomic upsert); fails open on DB outage. |
+| `src/lib/server/rate-limit.ts` | Postgres fixed-window limiter (atomic upsert); bounded in-process fallback on DB outage. |
 | `src/lib/server/collab-notify.ts` | Publishes board ids on `forma_collab_invalidation` via `pg_notify`. |
 | `src/lib/server/asset-storage.ts` | Storage driver selection (Vercel Blob/local), `sharp` validation, read/write/copy/delete of asset bytes. |
 | `src/lib/server/email.ts` | Invitation email rendering, Resend delivery or dev logging, `email_notifications` outbox rows. |
@@ -460,7 +460,8 @@ Full setup instructions and troubleshooting are in [Deployment](deployment.md).
 - Playwright's Chromium binary is not available on Android/Termux; E2E runs in
   GitHub Actions.
 - Rate limiting uses shared Postgres counters; if the DB is unavailable the
-  limiter fails open and logs the error.
+  limiter falls back to a bounded per-instance in-memory window and logs the
+  error.
 - Vercel WebSocket connections live as long as the Function instance/max
   duration; clients auto-reconnect with a fresh collab token and reload from DB
   (the UI saves continuously). Multiple function instances are synchronised via
@@ -470,8 +471,9 @@ Full setup instructions and troubleshooting are in [Deployment](deployment.md).
   An append-only update log is a future improvement.
 - Guests are identified by self-chosen display names (not verified accounts);
   guest links are bearer tokens and can be revoked/expired.
-- There is no account deletion UI; deleting a user who created boards is
-  restricted by `boards.created_by` FK.
+- Account deletion removes owned workspaces, transfers boards created in other
+  workspaces to their workspace owner (satisfying the `boards.created_by`
+  restrict FK), and cleans up stored assets.
 
 ## 9. Testing strategy
 
@@ -483,6 +485,6 @@ Full setup instructions and troubleshooting are in [Deployment](deployment.md).
 | Web unit | Vitest + RTL, `apps/web/tests/unit` (55) | Forms, canvas logic, UI store, offline cache, templates, filters, command palette, route errors |
 | Web integration | Vitest + real Postgres, `apps/web/tests/integration` (49) | Auth, workspaces, boards, members, invite links, guest flows, invitations, templates, snapshots, uploads, rate limiting, DB constraints/migrations |
 | Collaboration integration | Vitest + real Hocuspocus + WebSockets + Postgres, `apps/collaboration/tests/integration` (17) | Auth matrix incl. guest links, sync, read-only, awareness, persistence/snapshots, relay-safe hooks, revalidation/revocation, reconnection |
-| E2E | Playwright Chromium, `apps/web/e2e` (4 specs) | Sign-up → board workflow, live two-context collaboration, access control, reconnect convergence |
+| E2E | Playwright Chromium, `apps/web/e2e` (9 specs / 14 tests) | Sign-up → board workflow, live two-context collaboration, access control, reconnect convergence, guest/template flows, comments/components, 500-element performance budget, axe WCAG checks, visual regression |
 
 See [Testing](testing.md) for commands, CI and contributing tests.

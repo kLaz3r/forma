@@ -12,11 +12,56 @@ const CLEANUP_EVERY = 200;
 
 const RATE_LIMITED_MESSAGE = "Too many requests. Please slow down and try again shortly.";
 
+/** Per-process fallback window used only when Postgres is unreachable. */
+interface LocalBucket {
+  count: number;
+  resetAt: number;
+}
+
+const localBuckets = new Map<string, LocalBucket>();
+const LOCAL_BUCKET_CAP = 10_000;
+
+function checkLocalBucket(key: string, options: RateLimitOptions, now: number): void {
+  if (localBuckets.size >= LOCAL_BUCKET_CAP) {
+    for (const [bucketKey, bucket] of localBuckets) {
+      if (bucket.resetAt <= now) localBuckets.delete(bucketKey);
+      if (localBuckets.size < LOCAL_BUCKET_CAP / 2) break;
+    }
+    // Still full: evict the oldest insertion to keep memory bounded.
+    if (localBuckets.size >= LOCAL_BUCKET_CAP) {
+      const first = localBuckets.keys().next().value;
+      if (first !== undefined) localBuckets.delete(first);
+    }
+  }
+  const existing = localBuckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    localBuckets.set(key, { count: 1, resetAt: now + options.windowMs });
+    return;
+  }
+  existing.count += 1;
+  if (existing.count > options.limit) {
+    const retryAfter = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
+    throw new ApiError(429, "RATE_LIMITED", RATE_LIMITED_MESSAGE, {
+      headers: { "Retry-After": String(retryAfter) },
+    });
+  }
+}
+
+function tooManyResponse(resetAt: Date, now: number): ApiError {
+  const retryAfter = Math.max(1, Math.ceil((resetAt.getTime() - now) / 1000));
+  return new ApiError(429, "RATE_LIMITED", RATE_LIMITED_MESSAGE, {
+    headers: { "Retry-After": String(retryAfter) },
+  });
+}
+
 /**
  * Fixed-window rate limiter backed by the shared `rate_limits` table in
  * Postgres. Counters are updated atomically with a single upsert so limits
  * hold across any number of web instances. Expired rows are cleaned up
  * opportunistically.
+ *
+ * If the shared store is unavailable, a bounded in-process limiter keeps
+ * requests protected on this instance instead of failing fully open.
  */
 export async function enforceRateLimit(key: string, options: RateLimitOptions): Promise<void> {
   const db = getDb();
@@ -38,10 +83,7 @@ export async function enforceRateLimit(key: string, options: RateLimitOptions): 
     const row = result.rows[0];
     if (row && row.count > options.limit) {
       const resetAt = row.reset_at instanceof Date ? row.reset_at : new Date(row.reset_at);
-      const retryAfter = Math.max(1, Math.ceil((resetAt.getTime() - now.getTime()) / 1000));
-      throw new ApiError(429, "RATE_LIMITED", RATE_LIMITED_MESSAGE, {
-        headers: { "Retry-After": String(retryAfter) },
-      });
+      throw tooManyResponse(resetAt, now.getTime());
     }
 
     callsSinceCleanup += 1;
@@ -55,13 +97,13 @@ export async function enforceRateLimit(key: string, options: RateLimitOptions): 
     }
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    // If the shared limiter store is unavailable, fail open rather than
-    // turning every request into a 500 while the database is unhealthy.
-    console.error("[rate-limit] shared store unavailable:", error);
+    console.error("[rate-limit] shared store unavailable, using local fallback:", error);
+    checkLocalBucket(key, options, now.getTime());
   }
 }
 
 /** Clears all counters (used by tests). */
 export async function resetRateLimits(): Promise<void> {
+  localBuckets.clear();
   await getDb().execute(sql`delete from rate_limits`);
 }

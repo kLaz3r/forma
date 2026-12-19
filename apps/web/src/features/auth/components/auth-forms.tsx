@@ -7,7 +7,12 @@ import { AlertCircle, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/primitives";
-import { signIn, signUp } from "@/lib/auth-client";
+import { authClient, signIn, signUp } from "@/lib/auth-client";
+
+const PROVIDER_LABEL: Record<string, string> = {
+  github: "Continue with GitHub",
+  google: "Continue with Google",
+};
 
 function FormError({ message }: { message: string | null }) {
   if (!message) return null;
@@ -36,12 +41,34 @@ function friendlyAuthError(message: string | undefined, fallback: string): strin
   return message;
 }
 
-export function SignInForm({ next }: { next: string }) {
+export function SignInForm({
+  next,
+  providers = [],
+}: {
+  next: string;
+  providers?: string[];
+}) {
   const router = useRouter();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+
+  async function signInWithProvider(provider: string) {
+    if (submitting) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const result = await authClient.signIn.social({ provider, callbackURL: next });
+      if (result?.error) {
+        setError(result.error.message ?? "Could not start social sign-in.");
+        setSubmitting(false);
+      }
+    } catch {
+      setError("We couldn't reach the server. Check your connection and try again.");
+      setSubmitting(false);
+    }
+  }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -90,7 +117,15 @@ export function SignInForm({ next }: { next: string }) {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="password">Password</Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">Password</Label>
+            <Link
+              href="/forgot-password"
+              className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <Input
             id="password"
             name="password"
@@ -109,6 +144,11 @@ export function SignInForm({ next }: { next: string }) {
           {!submitting ? <ArrowRight /> : null}
         </Button>
       </form>
+      <SocialButtons
+        providers={providers}
+        disabled={submitting}
+        onSelect={(provider) => void signInWithProvider(provider)}
+      />
       <p className="mt-6 text-center text-sm text-muted-foreground">
         New to Forma?{" "}
         <Link href="/sign-up" className="font-medium text-primary underline-offset-4 hover:underline">
@@ -119,13 +159,70 @@ export function SignInForm({ next }: { next: string }) {
   );
 }
 
-export function SignUpForm({ next }: { next: string }) {
+function SocialButtons({
+  providers,
+  disabled,
+  onSelect,
+}: {
+  providers: string[];
+  disabled: boolean;
+  onSelect: (provider: string) => void;
+}) {
+  if (providers.length === 0) return null;
+  return (
+    <div className="mt-6 space-y-3">
+      <div className="flex items-center gap-3" aria-hidden="true">
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-xs text-muted-foreground">or</span>
+        <span className="h-px flex-1 bg-border" />
+      </div>
+      {providers.map((provider) => (
+        <Button
+          key={provider}
+          type="button"
+          variant="outline"
+          className="w-full"
+          size="lg"
+          disabled={disabled}
+          onClick={() => onSelect(provider)}
+          data-testid={`oauth-${provider}`}
+        >
+          {PROVIDER_LABEL[provider] ?? `Continue with ${provider}`}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+export function SignUpForm({
+  next,
+  providers = [],
+}: {
+  next: string;
+  providers?: string[];
+}) {
   const router = useRouter();
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+
+  async function signUpWithProvider(provider: string) {
+    if (submitting) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const result = await authClient.signIn.social({ provider, callbackURL: next });
+      if (result?.error) {
+        setError(result.error.message ?? "Could not start social sign-up.");
+        setSubmitting(false);
+      }
+    } catch {
+      setError("We couldn't reach the server. Check your connection and try again.");
+      setSubmitting(false);
+    }
+  }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -222,6 +319,11 @@ export function SignUpForm({ next }: { next: string }) {
           {!submitting ? <ArrowRight /> : null}
         </Button>
       </form>
+      <SocialButtons
+        providers={providers}
+        disabled={submitting}
+        onSelect={(provider) => void signUpWithProvider(provider)}
+      />
       <p className="mt-6 text-center text-sm text-muted-foreground">
         Already have an account?{" "}
         <Link href="/sign-in" className="font-medium text-primary underline-offset-4 hover:underline">

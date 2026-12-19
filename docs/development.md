@@ -110,7 +110,7 @@ forma/
 │   │   │   ├── auth-client.ts      Better Auth client
 │   │   │   ├── board-cache.ts      IndexedDB offline cache
 │   │   │   └── utils.ts            cn/misc helpers
-│   │   ├── scripts/                vercel-migrate.mjs, seed-demo.ts, bench-core.ts
+│   │   ├── scripts/                vercel-migrate.mjs, seed-demo.ts, bench-core.ts, bench-budget.ts, cleanup-assets.ts
 │   │   ├── tests/                  unit (Vitest/RTL) + integration (real Postgres)
 │   │   ├── e2e/                    Playwright specs + persistence DB helpers
 │   │   └── vercel.json? (no) / next.config.ts / vitest configs
@@ -181,6 +181,8 @@ the Vercel esbuild bundle. There is no separate package build step.
 | `pnpm db:reset` | Drop/recreate schemas + migrate (dev only, refuses production) |
 | `pnpm --filter @forma/web demo:seed <email>` | Seed demo workspace + 14-element board for an existing user |
 | `pnpm --filter @forma/web bench` | Run canvas-core benchmark (see performance.md) |
+| `pnpm --filter @forma/web bench:budget` | CI 500-element performance budgets |
+| `pnpm --filter @forma/web cleanup:assets [--dry-run]` | Remove unreferenced stored images older than the grace window |
 
 `apps/web/package.json` also has `vercel-build` (migration script + Next build)
 used by Vercel.
@@ -320,7 +322,7 @@ membership, 14-element board). The benchmark writes results to the console; see
   Or use Drizzle Studio/provider console.
 - **Reset dev DB**: `pnpm db:reset` (only when `NODE_ENV !== production`).
 - **Clear rate limits**: delete from `rate_limits` or restart tests (they reset
-  limits); local limiter fails open on DB errors.
+  limits); on DB errors a bounded per-instance in-memory limiter takes over.
 - **Offline cache issues**: DevTools → Application → IndexedDB →
   `forma-board-cache`; clear site data or delete entries; sign-out clears cache.
 - **Guest cookies**: named `forma_guest_<boardId>`; inspect in DevTools cookies

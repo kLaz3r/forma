@@ -5,6 +5,7 @@ import * as Y from "yjs";
 import { applyAwarenessUpdate } from "y-protocols/awareness";
 import type { Hocuspocus } from "@hocuspocus/server";
 import { collabSyncEvents, type Database } from "@forma/db";
+import { collabMetrics } from "../observability";
 
 export const SYNC_CHANNEL = "forma_collab_sync";
 export const INVALIDATION_CHANNEL = "forma_collab_invalidation";
@@ -139,6 +140,7 @@ export class PostgresSyncRelay {
   }
 
   private async publish(boardId: string, kind: SyncKind, data: Uint8Array): Promise<void> {
+    collabMetrics.inc("relay_published");
     if (data.byteLength <= MAX_INLINE_BYTES) {
       const payload = JSON.stringify({
         t: kind,
@@ -173,6 +175,7 @@ export class PostgresSyncRelay {
     try {
       const parsed = JSON.parse(payload) as Partial<SyncNotification>;
       if (typeof parsed.o !== "string" || parsed.o === this.instanceId) return;
+      collabMetrics.inc("relay_received");
 
       let boardId: string;
       let kind: SyncKind;

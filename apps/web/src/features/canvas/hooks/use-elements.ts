@@ -68,6 +68,42 @@ export function useDocElements(doc: Y.Doc): CanvasElement[] {
   }, [doc, version]);
 }
 
+/**
+ * Throttled variant of `useDocElements` used by secondary views (minimap).
+ * Subscribes to the document but only re-materialises elements at most once
+ * per `intervalMs`, so rapid collaborative edits do not pay the full
+ * materialisation cost on every change.
+ */
+export function useThrottledDocElements(doc: Y.Doc, intervalMs = 200): CanvasElement[] {
+  const elementsMap = getElementsMap(doc);
+  const [elements, setElements] = React.useState<CanvasElement[]>(() =>
+    materializeElements(doc),
+  );
+  const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    const refresh = () => setElements(materializeElements(doc));
+    refresh();
+    const handler = () => {
+      if (timerRef.current) return;
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null;
+        refresh();
+      }, intervalMs);
+    };
+    elementsMap.observeDeep(handler);
+    return () => {
+      elementsMap.unobserveDeep(handler);
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [doc, elementsMap, intervalMs]);
+
+  return elements;
+}
+
 export interface ElementsIndex {
   ids: string[];
   revision: number;

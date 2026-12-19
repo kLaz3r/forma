@@ -1,5 +1,6 @@
 import { createDb } from "@forma/db";
 import { loadEnv, loadEnvFiles } from "./env";
+import { logError, logInfo, reportBackgroundError } from "./observability";
 import { createCollabServer } from "./rooms/collabServer";
 
 async function main(): Promise<void> {
@@ -8,7 +9,7 @@ async function main(): Promise<void> {
   const { db, pool } = createDb(env.databaseUrl, {
     max: 10,
     onPoolError: (error) => {
-      console.error("[collab] idle database client error:", error.message);
+      logError("idle_database_client_error", error);
     },
   });
 
@@ -23,23 +24,25 @@ async function main(): Promise<void> {
   }, env.retryFailedStoresMs);
   retryTimer.unref?.();
 
-  console.log(
-    `[collab] Forma collaboration server listening on ws://${env.host}:${env.port} (persist debounce ${env.persistDebounceMs}ms)`,
-  );
+  logInfo("server_listening", {
+    host: env.host,
+    port: env.port,
+    persistDebounceMs: env.persistDebounceMs,
+  });
 
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
     clearInterval(retryTimer);
-    console.log(`[collab] ${signal} received, flushing documents and shutting down`);
+    logInfo("shutdown_started", { signal });
     try {
       // `destroy` closes connections, flushes pending stores and unloads docs.
       await handle.dispose();
       await pool.end();
       process.exit(0);
     } catch (error) {
-      console.error("[collab] error during shutdown", error);
+      reportBackgroundError(error, { phase: "shutdown" });
       process.exit(1);
     }
   };
@@ -49,6 +52,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  console.error("[collab] failed to start:", error);
+  reportBackgroundError(error, { phase: "startup" });
   process.exit(1);
 });

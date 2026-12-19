@@ -125,7 +125,10 @@ export function BoardCard({
         <img
           src={`/api/boards/${board.id}/preview`}
           alt=""
+          width={400}
+          height={112}
           loading="lazy"
+          decoding="async"
           draggable={false}
           data-testid="board-preview-image"
           className="absolute inset-0 h-28 w-full bg-white object-contain"

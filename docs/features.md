@@ -11,8 +11,10 @@ for system design see [Architecture](architecture.md).
 | Area | Feature | Stored in | Who can use it | Primary code |
 | --- | --- | --- | --- | --- |
 | Entry | Landing page, animated preview, template cards, theme toggle | Static/RSC | Everyone | `apps/web/src/app/page.tsx`, `globals.css` |
-| Auth | Email/password sign-up/sign-in/sign-out, sessions | `users`, `sessions`, `accounts` | Everyone | `lib/server/auth.ts`, `features/auth` |
+| Auth | Email/password sign-up/sign-in/sign-out, sessions, password reset, email verification, optional GitHub/Google OAuth, account deletion | `users`, `sessions`, `accounts`, `verifications`, `email_notifications` | Everyone / signed-in users | `lib/server/auth.ts`, `features/auth`, `features/settings` |
 | Auth | Profile name/avatar, password change | `users`, `accounts` | Signed-in users | `features/settings` |
+| Security | CSP/HSTS/security headers, structured logs + request ids, error reporting hook, shared rate limits with local fallback, audit log | `workspace_activity`, `rate_limits` | System-wide / workspace owner reads audit log | `next.config.ts`, `proxy.ts`, `instrumentation.ts`, `lib/server/logger.ts`, `lib/server/rate-limit.ts`, `features/activity` |
+| Ops | Health/metrics endpoints, orphan image cleanup script, quotas | `assets`, `board_documents`, `workspace_activity` | Operators | `app/api/health`, `apps/collaboration/src/observability.ts`, `features/boards/server/asset-cleanup.ts`, `packages/shared/src/constants/limits.ts` |
 | Guest | Start board as guest, guest link join, leave session | `board_invite_links`, synthetic `users` | Everyone | `app/api/guests/*`, `features/members/server/guest-boards.ts`, `lib/server/guest.ts` |
 | Workspaces | Create/rename/delete, sidebar/navigation | `workspaces`, `workspace_members` | Owner / members | `features/workspaces/server/service.ts` |
 | Workspace members | Add/remove members, list | `workspace_members` | Owner mutates; members view | `features/members/server/workspace-service.ts` |
@@ -43,8 +45,20 @@ for system design see [Architecture](architecture.md).
 - Better Auth email/password with database sessions and httpOnly cookies.
 - Passwords are 8–128 characters; sessions last 7 days and slide at 24h
   intervals (`lib/server/auth.ts`).
-- Auth endpoints are rate-limited (Better Auth defaults plus custom 20/min for
-  email sign-in/sign-up).
+- Password reset (`/forgot-password` → `/reset-password?token=…`) and email
+  verification (`/verify-email?token=…`) use one-hour tokens and send email via
+  Resend or the logged outbox; verification is sent on sign-up but not
+  enforced so existing accounts keep working.
+- Optional GitHub/Google OAuth buttons appear when the matching client id/secret
+  env vars are configured.
+- Account deletion removes owned workspaces/boards, transfers boards created in
+  other workspaces to the workspace owner, invalidates open collab sessions and
+  cleans up stored assets.
+- Auth endpoints are rate-limited (Better Auth defaults plus custom rules for
+  sign-in/up, password reset, verification resend and account deletion).
+- Workspace owners can view the `workspace_activity` audit log from the
+  workspace actions menu; legacy invitation/email outbox rows remain in
+  `email_notifications`.
 - `requireUser(request)` resolves identity only from the server-validated
   session; never from request bodies.
 - Settings updates name/avatar via Better Auth `updateUser` and changes

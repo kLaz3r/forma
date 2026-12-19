@@ -43,6 +43,48 @@ export interface UserDto {
   name: string;
   email: string;
   avatarUrl: string | null;
+  /** Present for account sessions; guests do not have verified email flows. */
+  emailVerified?: boolean;
+}
+
+export type WorkspaceActivityAction =
+  | "workspace.created"
+  | "workspace.renamed"
+  | "workspace.member_added"
+  | "workspace.member_removed"
+  | "workspace.invited"
+  | "workspace.invitation_revoked"
+  | "board.created"
+  | "board.renamed"
+  | "board.deleted"
+  | "board.archived"
+  | "board.restored"
+  | "board.moved"
+  | "board.duplicated"
+  | "board.member_added"
+  | "board.member_removed"
+  | "board.member_role_changed"
+  | "board.invited"
+  | "board.invitation_revoked"
+  | "board.link_created"
+  | "board.link_revoked"
+  | "board.snapshot_restored"
+  | "board.asset_uploaded"
+  | "security.account_deleted"
+  | "security.password_reset";
+
+export interface WorkspaceActivityDto {
+  id: string;
+  workspaceId: string;
+  boardId: string | null;
+  actorId: string | null;
+  actorName: string;
+  action: WorkspaceActivityAction;
+  targetType: string;
+  targetId: string | null;
+  targetLabel: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
 }
 
 export interface WorkspaceDto {

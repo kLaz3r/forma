@@ -15,7 +15,7 @@ performance.
 | **New to the codebase** | [Development guide](development.md) → [Architecture](architecture.md) → [Features](features.md) |
 | **Building an integration** | [API reference](api.md) → [Collaboration protocol](collaboration.md) |
 | **Working on the database** | [Database design](database.md) |
-| **Deploying or operating Forma** | [Deployment guide](deployment.md) |
+| **Deploying or operating Forma** | [Deployment guide](deployment.md) → [Operations runbook](operations.md) |
 | **Reviewing security** | [Security](security.md) |
 | **Writing or running tests** | [Testing guide](testing.md) |
 | **Looking for performance numbers** | [Performance notes](performance.md) |
@@ -31,7 +31,8 @@ performance.
 | [Collaboration](collaboration.md) | Yjs document model, collaborative text and comments, undo, WebSocket auth, guest tokens, read-only enforcement, permission revalidation, multi-instance Postgres relay, persistence, snapshots, offline cache and reconnects. |
 | [Database](database.md) | Complete ER diagram, every table/column/enum/constraint/index, authorisation model, deletion cascades, migrations, local and production database notes. |
 | [API reference](api.md) | Conventions, error codes, authentication modes, rate limits, and every REST endpoint with requests/responses/examples. |
-| [Deployment](deployment.md) | Vercel web app, Vercel Functions WebSocket collaboration server (and container alternative), Neon PostgreSQL, Blob storage, email, environment variables, migrations, verification and troubleshooting. |
+| [Deployment](deployment.md) | Vercel web app, Vercel Functions WebSocket collaboration server (and container alternative), Neon PostgreSQL, Blob storage, email, OAuth, environment variables, migrations, verification and troubleshooting. |
+| [Operations](operations.md) | Health/metrics endpoints, structured logs/error reporting, backups/restore, migration rollback, orphan asset cleanup, audit log, quotas, rate-limit fallback and security headers. |
 | [Development](development.md) | Local setup, scripts, repository tour, conventions, common contributor workflows, debugging and seeding. |
 | [Security](security.md) | Trust boundaries, authentication, authorisation matrix, guest-session security, token design, invitation security, upload safety, cache privacy, secrets and hardening notes. |
 | [Testing](testing.md) | Unit/integration/E2E strategy, suites and counts, CI pipeline, fixtures/helpers, and how to add tests. |

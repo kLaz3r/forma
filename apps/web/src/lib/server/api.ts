@@ -6,6 +6,7 @@ import {
   type ApiErrorCode,
   type ApiErrorPayload,
 } from "@forma/shared";
+import { reportErrorInBackground } from "./logger";
 
 /** Error type carrying an HTTP status and a client-safe error code. */
 export class ApiError extends Error {
@@ -54,7 +55,7 @@ export function errorResponse(error: unknown): NextResponse {
     };
     return NextResponse.json(payload, { status: 422 });
   }
-  console.error("[api] unhandled error:", error);
+  reportErrorInBackground(error, { source: "web-api" });
   const payload: ApiErrorPayload = {
     error: { code: "INTERNAL_ERROR", message: "Something went wrong. Please try again." },
   };

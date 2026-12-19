@@ -2,13 +2,13 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, UserRound } from "lucide-react";
+import { KeyRound, MailCheck, MailWarning, ShieldAlert, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import type { UserDto } from "@forma/shared";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
-import { Avatar, Spinner } from "@/components/ui/primitives";
-import { authClient } from "@/lib/auth-client";
+import { Avatar, Badge, Spinner } from "@/components/ui/primitives";
+import { authClient, deleteAccount } from "@/lib/auth-client";
 
 function SettingsCard({
   icon,
@@ -49,6 +49,65 @@ export function SettingsView({ user }: { user: UserDto }) {
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [passwordError, setPasswordError] = React.useState<string | null>(null);
   const [passwordBusy, setPasswordBusy] = React.useState(false);
+
+  const [verifyBusy, setVerifyBusy] = React.useState(false);
+  const [verifyMessage, setVerifyMessage] = React.useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [deletePassword, setDeletePassword] = React.useState("");
+  const [deleteConfirm, setDeleteConfirm] = React.useState("");
+  const [deleteError, setDeleteError] = React.useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = React.useState(false);
+
+  async function resendVerification() {
+    if (verifyBusy) return;
+    setVerifyBusy(true);
+    setVerifyMessage(null);
+    try {
+      const result = await authClient.sendVerificationEmail({
+        email: user.email,
+        callbackURL: "/settings",
+      });
+      if (result.error) {
+        setVerifyMessage(result.error.message ?? "Could not send the verification email.");
+        return;
+      }
+      setVerifyMessage("Verification email sent. Check your inbox.");
+    } catch {
+      setVerifyMessage("We couldn't reach the server. Try again shortly.");
+    } finally {
+      setVerifyBusy(false);
+    }
+  }
+
+  async function handleDeleteAccount(event: React.FormEvent) {
+    event.preventDefault();
+    if (deleteBusy) return;
+    setDeleteError(null);
+    if (deleteConfirm.trim().toUpperCase() !== "DELETE") {
+      setDeleteError("Type DELETE to confirm account deletion.");
+      return;
+    }
+    setDeleteBusy(true);
+    try {
+      const result = await deleteAccount(deletePassword);
+      if (result.error) {
+        const message = result.error.message ?? "";
+        setDeleteError(
+          message.toLowerCase().includes("password")
+            ? "Your password is incorrect."
+            : message || "Could not delete your account.",
+        );
+        return;
+      }
+      toast.success("Your account has been deleted.");
+      router.push("/");
+      router.refresh();
+    } catch {
+      setDeleteError("We couldn't reach the server. Check your connection and try again.");
+    } finally {
+      setDeleteBusy(false);
+    }
+  }
 
   async function saveProfile(event: React.FormEvent) {
     event.preventDefault();
@@ -197,6 +256,43 @@ export function SettingsView({ user }: { user: UserDto }) {
       </SettingsCard>
 
       <SettingsCard
+        icon={
+          user.emailVerified ? (
+            <MailCheck className="size-[18px]" />
+          ) : (
+            <MailWarning className="size-[18px]" />
+          )
+        }
+        title="Email verification"
+        description="Verified accounts receive password resets and invitations reliably."
+      >
+        <div className="flex flex-wrap items-center gap-3" data-testid="email-verification-status">
+          {user.emailVerified ? (
+            <Badge variant="success">Email verified</Badge>
+          ) : (
+            <Badge variant="warning">Not verified yet</Badge>
+          )}
+          <span className="text-sm text-muted-foreground">{user.email}</span>
+          {!user.emailVerified ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={verifyBusy}
+              onClick={() => void resendVerification()}
+            >
+              {verifyBusy ? <Spinner /> : null} Resend verification email
+            </Button>
+          ) : null}
+        </div>
+        {verifyMessage ? (
+          <p role="status" className="mt-3 text-sm text-muted-foreground">
+            {verifyMessage}
+          </p>
+        ) : null}
+      </SettingsCard>
+
+      <SettingsCard
         icon={<KeyRound className="size-[18px]" />}
         title="Password"
         description="Changing your password signs out your other sessions."
@@ -245,6 +341,79 @@ export function SettingsView({ user }: { user: UserDto }) {
             </Button>
           </div>
         </form>
+      </SettingsCard>
+
+      <SettingsCard
+        icon={<ShieldAlert className="size-[18px]" />}
+        title="Delete account"
+        description="Permanently delete your account, workspaces you own, and your saved components."
+      >
+        {!deleteOpen ? (
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              variant="destructive-ghost"
+              onClick={() => setDeleteOpen(true)}
+              data-testid="open-delete-account"
+            >
+              <Trash2 /> Delete account…
+            </Button>
+          </div>
+        ) : (
+          <form
+            onSubmit={(event) => void handleDeleteAccount(event)}
+            className="space-y-4"
+            noValidate
+            data-testid="delete-account-form"
+          >
+            <p className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive">
+              This cannot be undone. Boards you own are deleted for everyone; boards you created
+              in other people&apos;s workspaces are transferred to their workspace owner.
+            </p>
+            {deleteError ? (
+              <p role="alert" className="rounded-md bg-destructive-soft px-3 py-2 text-sm text-destructive">
+                {deleteError}
+              </p>
+            ) : null}
+            <div className="space-y-1.5">
+              <Label htmlFor="delete-account-password">Confirm your password</Label>
+              <Input
+                id="delete-account-password"
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(event) => setDeletePassword(event.target.value)}
+                placeholder="Required for password accounts"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="delete-account-confirm">Type DELETE to confirm</Label>
+              <Input
+                id="delete-account-confirm"
+                value={deleteConfirm}
+                onChange={(event) => setDeleteConfirm(event.target.value)}
+                autoComplete="off"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setDeleteOpen(false);
+                  setDeleteError(null);
+                  setDeletePassword("");
+                  setDeleteConfirm("");
+                }}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="destructive" disabled={deleteBusy}>
+                {deleteBusy ? <Spinner /> : <Trash2 />} Delete my account
+              </Button>
+            </div>
+          </form>
+        )}
       </SettingsCard>
     </div>
   );

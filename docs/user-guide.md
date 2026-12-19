@@ -14,12 +14,19 @@ advanced sharing and export.
 ### Create an account
 
 1. Open the landing page and choose **Get started**.
-2. Sign up with your name, email and a password (8–128 characters).
+2. Sign up with your name, email and a password (8–128 characters). If
+   GitHub/Google sign-in is configured, use **Continue with GitHub/Google**.
 3. You land on the dashboard. Create a workspace, then create a board.
+4. We send a verification email (when email delivery is configured, it is
+   logged to the outbox locally); confirm your address from the link or resend
+   it from **Settings**.
+5. Forgot your password? Use **Forgot password?** on the sign-in page to
+   receive a one-hour reset link.
 
 Accounts can manage workspaces, invite people by email, send member/guest
-links, star and archive boards, change account settings, and receive board
-invitations in the dashboard.
+links, star and archive boards, view a workspace **Activity log** (owners),
+change account settings, delete their account from **Settings**, and receive
+board invitations in the dashboard.
 
 ### Start as a guest (no account)
 
@@ -92,6 +99,10 @@ A workspace groups related boards. The workspace owner can:
 - Add registered users by email and remove workspace members.
 - See all boards inside the workspace (implicit board **owner** access).
 - Send workspace invitations by email.
+- Open **Workspace actions → Activity log** to review who created, renamed,
+  shared, joined, left, archived, moved or restored boards and snapshots, and
+  invited or revoked links. Workspaces are limited to 100 boards; boards have
+  per-board image quotas (200 images / 250 MB).
 
 Workspace members can see the workspace and create boards inside it, but they
 cannot open a board in that workspace unless they are explicitly a member of

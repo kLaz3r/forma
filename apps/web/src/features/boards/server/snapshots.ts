@@ -7,6 +7,7 @@ import { LIMITS, type BoardSnapshotDto } from "@forma/shared";
 import { ApiError } from "@/lib/server/api";
 import { requireBoardAccessForActor, type BoardActor } from "@/lib/server/board-access";
 import { toIso } from "@/lib/server/dates";
+import { recordActivity } from "@/features/activity/server/service";
 
 interface SnapshotRow {
   id: string;
@@ -104,7 +105,7 @@ export async function restoreBoardSnapshot(
   boardId: string,
   snapshotId: string,
 ): Promise<BoardSnapshotDetail> {
-  await requireBoardAccessForActor(db, actor, boardId, "editor");
+  const access = await requireBoardAccessForActor(db, actor, boardId, "editor");
   const snapshot = await findSnapshot(db, boardId, snapshotId);
   const elements = decodeSnapshotElements(snapshot.state);
 
@@ -151,5 +152,17 @@ export async function restoreBoardSnapshot(
     }
   });
 
+  const principal =
+    typeof actor === "string" ? { kind: "user" as const, userId: actor } : actor;
+  await recordActivity(db, {
+    workspaceId: access.workspaceId,
+    boardId,
+    actorId: principal.kind === "user" ? principal.userId : null,
+    actorName: principal.kind === "guest" ? principal.name : null,
+    action: "board.snapshot_restored",
+    targetType: "snapshot",
+    targetId: snapshot.id,
+    targetLabel: `version ${snapshot.version}`,
+  });
   return { snapshot: toDto(snapshot), elements };
 }

@@ -8,12 +8,14 @@
     "vercel-build": "node scripts/vercel-migrate.mjs && next build --webpack",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run -c vitest.config.ts tests/unit",
-    "test:unit": "vitest run -c vitest.config.ts tests/unit",
-    "test:integration": "vitest run -c vitest.integration.config.ts tests/integration",
+    "test": "vitest run -c vitest.config.mts tests/unit",
+    "test:unit": "vitest run -c vitest.config.mts tests/unit",
+    "test:integration": "vitest run -c vitest.integration.config.mts tests/integration",
     "test:e2e": "playwright test",
     "demo:seed": "tsx scripts/seed-demo.ts",
-    "bench": "tsx scripts/bench-core.ts"
+    "bench": "tsx scripts/bench-core.ts",
+    "bench:budget": "tsx scripts/bench-budget.ts",
+    "cleanup:assets": "tsx scripts/cleanup-assets.ts"
   },
   "dependencies": {
     "@forma/canvas-core": "workspace:*",
@@ -44,6 +46,7 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "1.66.0",
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/dom": "10.4.2",

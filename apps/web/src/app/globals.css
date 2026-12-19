@@ -30,14 +30,14 @@
 
   /* Feedback */
   --muted: #f4f4f5;
-  --muted-foreground: #71717a;
-  --subtle-foreground: #a1a1aa;
+  --muted-foreground: #55555d;
+  --subtle-foreground: #62626a;
   --destructive: #dc2626;
   --destructive-soft: #fef2f2;
   --destructive-foreground: #ffffff;
-  --success: #16a34a;
+  --success: #15803d;
   --success-soft: #f0fdf4;
-  --warning: #d97706;
+  --warning: #b45309;
   --warning-soft: #fffbeb;
 
   /* Lines */
@@ -95,7 +95,7 @@
   /* Feedback */
   --muted: #1f2937;
   --muted-foreground: #94a3b8;
-  --subtle-foreground: #64748b;
+  --subtle-foreground: #94a3b8;
   --destructive: #ef4444;
   --destructive-soft: #3b1519;
   --destructive-foreground: #ffffff;

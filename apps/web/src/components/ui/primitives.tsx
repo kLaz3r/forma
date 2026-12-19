@@ -63,7 +63,7 @@ export function Avatar({
       title={name}
     >
       {src ? (
-        <img src={src} alt="" className="size-full object-cover" />
+        <img src={src} alt="" width={64} height={64} loading="lazy" decoding="async" className="size-full object-cover" />
       ) : (
         initialsFor(name)
       )}

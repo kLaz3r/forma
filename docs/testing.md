@@ -7,9 +7,9 @@ regression.
 
 ```mermaid
 flowchart TD
-  E2E["E2E — Playwright Chromium<br/>4 specs (workflow, collaboration, access control, reconnect)"]
-  Integration["Integration — Vitest + real PostgreSQL<br/>web APIs/DB (49) + collab WS server (17)"]
-  Unit["Unit — Vitest + RTL<br/>shared (12) + canvas-core (129) + collaboration (14) + web (55)"]
+  E2E["E2E — Playwright Chromium<br/>14 tests across 9 specs (workflow, collab, access, reconnect, guest/templates, comments/components, perf, axe, visual)"]
+  Integration["Integration — Vitest + real PostgreSQL<br/>web APIs/DB (55) + collab WS server (21)"]
+  Unit["Unit — Vitest + RTL<br/>shared (12) + canvas-core (129) + collaboration (14) + web (56)"]
   E2E --> Integration --> Unit
 ```
 
@@ -20,11 +20,12 @@ flowchart TD
 | Shared | `packages/shared/tests` | Vitest | 12 | No |
 | Canvas core | `packages/canvas-core/tests` (20 files) | Vitest | 129 | No |
 | Collaboration helpers | `packages/collaboration/tests` (2 files) | Vitest | 14 | No |
-| Web unit | `apps/web/tests/unit` (14 files) | Vitest + jsdom + Testing Library | 55 | No |
-| Web integration | `apps/web/tests/integration` (6 files) | Vitest | 49 | Real Postgres (`TEST_DATABASE_URL`) |
-| Collab integration | `apps/collaboration/tests/integration` | Vitest | 17 | Real Postgres + real Hocuspocus over WebSockets |
-| E2E | `apps/web/e2e` (4 specs) | Playwright Chromium | 4 specs | Postgres + web + collab servers |
-| **Total** | | | **210 unit + 66 integration + 4 E2E specs** | |
+| Web unit | `apps/web/tests/unit` (15 files) | Vitest + jsdom + Testing Library | 56 | No |
+| Web integration | `apps/web/tests/integration` (7 files) | Vitest | 55 | Real Postgres (`TEST_DATABASE_URL`) |
+| Collab integration | `apps/collaboration/tests/integration` (2 files) | Vitest | 21 | Real Postgres + real Hocuspocus over WebSockets |
+| E2E | `apps/web/e2e` (9 specs) | Playwright Chromium | 14 tests | Postgres + web + collab servers |
+| Perf budget | `apps/web/scripts/bench-budget.ts` | tsx | 7 checks | In CI `quality` job |
+| **Total** | | | **211 unit + 76 integration + 14 E2E tests** | |
 
 Counts reflect the current repository; run commands to confirm on your branch.
 
@@ -118,7 +119,7 @@ secrets and `NEXT_PUBLIC_COLLAB_URL=ws://127.0.0.1:1234`.
 - Stateless persisted message encode/decode guards.
 - Awareness create/parse/collect/color helpers and malformed state rejection.
 
-### `apps/web` unit (55 across 14 files)
+### `apps/web` unit (56 across 15 files)
 - Auth form validation/error handling and redirects; guest/invite/invitation
   UI helpers.
 - Canvas: tool palette permissions, node geometry conversion, freehand
@@ -128,7 +129,7 @@ secrets and `NEXT_PUBLIC_COLLAB_URL=ws://127.0.0.1:1234`.
   clear/failure, dashboard URL filters, board templates decode checks, route
   error fallback, theme.
 
-### Web integration (49 across 6 files)
+### Web integration (55 across 7 files)
 - `api.test.ts`: auth requirements/forged cookies/sign-in validation; workspace
   isolation/CRUD; board CRUD/permissions; member invites/role changes/removal;
   collab token minting/guest claims; implicit workspace owner; cascades;
@@ -145,7 +146,7 @@ secrets and `NEXT_PUBLIC_COLLAB_URL=ws://127.0.0.1:1234`.
   re-apply; constraints/uniqueness/enums; cascades/restrict; guest/asset
   constraints.
 
-### Collab integration (17)
+### Collab integration (21 across 2 files)
 - Auth matrix: editor/owner read-write, viewer read-only, forged/expired/wrong
   secret/board mismatch/outsider/workspace-only/missing board; guest links with
   link role, revocation and expiry; mismatched guest board.
@@ -157,7 +158,7 @@ secrets and `NEXT_PUBLIC_COLLAB_URL=ws://127.0.0.1:1234`.
 - Permission changes: demotion/removal revalidation, closes/rejects reconnect,
   owner reopen/document safety.
 
-### E2E Playwright (4 specs)
+### E2E Playwright (14 tests across 9 specs)
 1. `workflow.spec.ts`: sign up → workspace → template/blank board → create
    shapes/sticky/text/connector, edit text, tool retention, reload persistence,
    PNG/SVG export, rename.
@@ -219,17 +220,35 @@ secrets and `NEXT_PUBLIC_COLLAB_URL=ws://127.0.0.1:1234`.
   creating unique accounts/boards.
 - **Don't point tests at production**; `TEST_DATABASE_URL` is truncated.
 
-## 6. Known coverage gaps / next additions
+## 6. Coverage notes and remaining gaps
 
-- Cross-instance relay has local/production verification but no permanent
-  two-server integration test in the repo yet; add a test spinning up two
-  `createCollabServer` instances sharing the test DB to assert relayed Yjs and
-  awareness updates.
-- E2E currently lacks explicit guest-flow, template-deep-link, comments and
-  component-library specs; guest/template/comment/component behaviour is covered
-  by unit/integration tests.
-- Visual regression/screenshot comparison is not automated (no Chromium in the
-  original Termux dev environment; landing page screenshots are not captured in
-  the repo).
-- Performance tests are a standalone benchmark script rather than CI
-  thresholds.
+Implemented in addition to the suites above:
+
+- **Two-instance relay/health/limits integration test**
+  (`apps/collaboration/tests/integration/relay-health.test.ts`): starts two
+  `createCollabServer` instances against the test DB and asserts relayed Yjs
+  updates, relayed awareness, health/metrics endpoints, schema-invalid element
+  stripping and connection closure on board deletion.
+- **E2E** (`apps/web/e2e/`): guest template deep link, signed-in template deep
+  link, guest link creation/joining/live editing (`guest-templates.spec.ts`),
+  comment thread create/reply/resolve/persist (`comments-components.spec.ts`),
+  component library save/insert, 500-element board load/drag performance
+  budget (`performance.spec.ts`), axe WCAG A/AA checks on public and
+  signed-in pages (`accessibility.spec.ts`), and visual regression baselines
+  for landing/sign-in (`visual.spec.ts` with committed snapshots).
+- **CI performance budget**: `pnpm --filter @forma/web bench:budget` fails CI
+  when 500-element canvas-core operations exceed generous thresholds.
+- **Hardening integration tests** (`hardening.test.ts`) cover health, audit
+  log, quota enforcement, verification/reset emails, password reset and
+  account deletion; unit fallback test covers the in-process rate limiter.
+
+Remaining gaps:
+
+- Screenshot baselines are only for the landing and sign-in pages; add board
+  workspace and dialog visual states as the UI evolves.
+- No load/soak test for hundreds of concurrent WebSocket clients or a
+  production multi-instance relay soak test.
+- No automated accessibility audit inside the Konva canvas (DOM UI is covered
+  by axe); canvas keyboard/screen-reader workflows would need custom checks.
+- OAuth provider flows are not exercised in E2E without real provider
+  credentials; email delivery uses the logged/outbox provider in tests.

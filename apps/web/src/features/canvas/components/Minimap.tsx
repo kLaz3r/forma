@@ -13,7 +13,7 @@ import {
   type Rect,
 } from "@forma/canvas-core";
 import { useTheme } from "@/components/theme-provider";
-import { useDocElements } from "../hooks/use-elements";
+import { useThrottledDocElements } from "../hooks/use-elements";
 import { useBoardRuntime } from "../runtime";
 import { useCanvasStore } from "../store";
 
@@ -25,7 +25,9 @@ export function Minimap() {
   const runtime = useBoardRuntime();
   const { theme } = useTheme();
   const palette = getCanvasPalette(theme);
-  const elements = useDocElements(runtime.doc);
+  // Minimap is a secondary overview: throttle updates so rapid edits don't
+  // trigger a full document materialisation on every keystroke/commit.
+  const elements = useThrottledDocElements(runtime.doc, 250);
   const viewport = useCanvasStore((state) => state.viewport);
   const stageSize = useCanvasStore((state) => state.stageSize);
   const svgRef = React.useRef<SVGSVGElement>(null);

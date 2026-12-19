@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { assets, type Database } from "@forma/db";
-import type { AssetDto } from "@forma/shared";
+import { LIMITS, type AssetDto } from "@forma/shared";
 import { ApiError } from "@/lib/server/api";
+import { recordActivity } from "@/features/activity/server/service";
 import {
   requireBoardAccessForActor,
   toBoardPrincipal,
@@ -59,19 +60,73 @@ function creatorIdForActor(actor: BoardActor): string | null {
   return principal.kind === "user" ? principal.userId : null;
 }
 
+/** Enforces per-board asset count and storage quotas before accepting an upload. */
+async function assertBoardAssetQuota(
+  db: Database,
+  boardId: string,
+  incomingBytes: number,
+): Promise<void> {
+  const result = await db.execute<{ count: number; total_bytes: number | string } & Record<string, unknown>>(
+    sql`
+      select count(*)::int as count, coalesce(sum(size_bytes), 0)::bigint as total_bytes
+      from assets
+      where board_id = ${boardId}
+    `,
+  );
+  const row = result.rows[0];
+  const count = Number(row?.count ?? 0);
+  const totalBytes = Number(row?.total_bytes ?? 0);
+  if (count >= LIMITS.maxAssetsPerBoard) {
+    throw new ApiError(
+      409,
+      "CONFLICT",
+      `This board has reached the limit of ${LIMITS.maxAssetsPerBoard} images.`,
+    );
+  }
+  if (totalBytes + incomingBytes > LIMITS.maxAssetStorageBytesPerBoard) {
+    throw new ApiError(
+      409,
+      "CONFLICT",
+      `This board has reached its image storage quota of ${Math.floor(LIMITS.maxAssetStorageBytesPerBoard / (1024 * 1024))} MB.`,
+    );
+  }
+}
+
+async function recordAssetActivity(
+  db: Database,
+  actor: BoardActor,
+  boardId: string,
+  workspaceId: string,
+  asset: typeof assets.$inferSelect,
+): Promise<void> {
+  const principal = toBoardPrincipal(actor);
+  await recordActivity(db, {
+    workspaceId,
+    boardId,
+    actorId: principal.kind === "user" ? principal.userId : null,
+    actorName: principal.kind === "guest" ? principal.name : null,
+    action: "board.asset_uploaded",
+    targetType: "asset",
+    targetId: asset.id,
+    targetLabel: asset.mimeType,
+    metadata: { sizeBytes: asset.sizeBytes, width: asset.width, height: asset.height },
+  });
+}
+
 export async function finalizeBlobAsset(
   db: Database,
   actor: BoardActor,
   boardId: string,
   pathname: string,
 ): Promise<AssetDto> {
-  await requireBoardAccessForActor(db, actor, boardId, "editor");
+  const access = await requireBoardAccessForActor(db, actor, boardId, "editor");
   if (getAssetStorageDriver() !== "vercel-blob") {
     throw new ApiError(400, "BAD_REQUEST", "Blob storage is not configured.");
   }
   assertBoardPathname(boardId, pathname);
   const buffer = await readStoredAssetBytes(pathname);
   const image = await validateImageBuffer(buffer);
+  await assertBoardAssetQuota(db, boardId, buffer.byteLength);
   const inserted = await db
     .insert(assets)
     .values({
@@ -86,6 +141,7 @@ export async function finalizeBlobAsset(
     .returning();
   const row = inserted[0];
   if (!row) throw new ApiError(500, "INTERNAL_ERROR", "Could not save the image.");
+  await recordAssetActivity(db, actor, boardId, access.workspaceId, row);
   return toDto(row);
 }
 
@@ -96,7 +152,7 @@ export async function createLocalAsset(
   boardId: string,
   file: File,
 ): Promise<AssetDto> {
-  await requireBoardAccessForActor(db, actor, boardId, "editor");
+  const access = await requireBoardAccessForActor(db, actor, boardId, "editor");
   if (getAssetStorageDriver() !== "local") {
     throw new ApiError(400, "BAD_REQUEST", "Local asset storage is not configured.");
   }
@@ -112,6 +168,7 @@ export async function createLocalAsset(
   }
   const buffer = Buffer.from(await file.arrayBuffer());
   const image = await validateImageBuffer(buffer);
+  await assertBoardAssetQuota(db, boardId, buffer.byteLength);
   const ext = EXT_BY_FORMAT[image.format] ?? "img";
   const pathname = `boards/${boardId}/${randomUUID()}.${ext}`;
   await writeLocalAsset(pathname, buffer);
@@ -130,6 +187,7 @@ export async function createLocalAsset(
       .returning();
     const row = inserted[0];
     if (!row) throw new ApiError(500, "INTERNAL_ERROR", "Could not save the image.");
+    await recordAssetActivity(db, actor, boardId, access.workspaceId, row);
     return toDto(row);
   } catch (error) {
     await deleteStoredAssets([pathname]);

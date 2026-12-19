@@ -9,6 +9,7 @@ import { BOARD_ROLE_RANK } from "@forma/shared";
 import { ApiError } from "@/lib/server/api";
 import { requireBoardAccess } from "@/lib/server/board-access";
 import { notifyBoardAccessChanged } from "@/lib/server/collab-notify";
+import { recordActivity } from "@/features/activity/server/service";
 
 interface MemberRow {
   userId: string;
@@ -133,6 +134,16 @@ export async function inviteBoardMember(
     .values({ boardId, userId: target.id, role: input.role })
     .returning({ createdAt: boardMembers.createdAt });
   const createdAt = inserted[0]?.createdAt ?? new Date();
+  await recordActivity(db, {
+    workspaceId: access.workspaceId,
+    boardId,
+    actorId: userId,
+    action: "board.member_added",
+    targetType: "user",
+    targetId: target.id,
+    targetLabel: target.name,
+    metadata: { email: target.email, role: input.role },
+  });
   return {
     userId: target.id,
     name: target.name,
@@ -177,6 +188,16 @@ export async function updateBoardMemberRole(
     .where(eq(users.id, targetUserId))
     .limit(1);
   const user = userRows[0];
+  await recordActivity(db, {
+    workspaceId: access.workspaceId,
+    boardId,
+    actorId: userId,
+    action: "board.member_role_changed",
+    targetType: "user",
+    targetId: targetUserId,
+    targetLabel: user?.name ?? null,
+    metadata: { role },
+  });
   return {
     userId: row.userId,
     name: user?.name ?? "Unknown user",
@@ -202,10 +223,24 @@ export async function removeBoardMember(
       "The workspace owner's access cannot be removed from boards in their workspace.",
     );
   }
+  const targetRows = await db
+    .select({ name: users.name })
+    .from(users)
+    .where(eq(users.id, targetUserId))
+    .limit(1);
   const deleted = await db
     .delete(boardMembers)
     .where(and(eq(boardMembers.boardId, boardId), eq(boardMembers.userId, targetUserId)))
     .returning({ id: boardMembers.id });
   if (deleted.length === 0) throw new ApiError(404, "NOT_FOUND", "Board member not found.");
   await notifyBoardAccessChanged(db, boardId);
+  await recordActivity(db, {
+    workspaceId: access.workspaceId,
+    boardId,
+    actorId: userId,
+    action: "board.member_removed",
+    targetType: "user",
+    targetId: targetUserId,
+    targetLabel: targetRows[0]?.name ?? null,
+  });
 }

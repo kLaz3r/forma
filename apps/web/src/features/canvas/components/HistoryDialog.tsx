@@ -243,6 +243,9 @@ export function HistoryDialog({
                       serializeSvg(detail.elements, { padding: 24, background: "#FFFFFF" }),
                     )}`}
                     alt="Snapshot preview"
+                    width={640}
+                    height={160}
+                    decoding="async"
                     data-testid="snapshot-preview-image"
                     className="h-40 w-full object-contain"
                   />

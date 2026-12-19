@@ -13,6 +13,7 @@ import { ApiError } from "@/lib/server/api";
 import { notifyBoardAccessChanged } from "@/lib/server/collab-notify";
 import { deleteStoredAssets } from "@/lib/server/asset-storage";
 import { toIso } from "@/lib/server/dates";
+import { recordActivity } from "@/features/activity/server/service";
 
 interface WorkspaceRow {
   id: string;
@@ -156,6 +157,14 @@ export async function createWorkspace(
       .values({ workspaceId: workspace.id, userId, role: "owner" });
     return workspace;
   });
+  await recordActivity(db, {
+    workspaceId: created.id,
+    actorId: userId,
+    action: "workspace.created",
+    targetType: "workspace",
+    targetId: created.id,
+    targetLabel: created.name,
+  });
   return {
     id: created.id,
     name: created.name,
@@ -179,6 +188,14 @@ export async function renameWorkspace(
     .update(workspaces)
     .set({ name, updatedAt: new Date() })
     .where(eq(workspaces.id, workspaceId));
+  await recordActivity(db, {
+    workspaceId,
+    actorId: userId,
+    action: "workspace.renamed",
+    targetType: "workspace",
+    targetId: workspaceId,
+    targetLabel: name,
+  });
   return getWorkspaceForUser(db, userId, workspaceId);
 }
 

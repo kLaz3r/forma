@@ -51,9 +51,15 @@ Copy `.env.example` for local development. Production variables:
 | `BLOB_READ_WRITE_TOKEN` | web | production uploads | Added automatically when a Vercel Blob store is connected; enables `vercel-blob` driver and private direct uploads. |
 | `ASSET_STORAGE_DRIVER` | web | optional | `local` or `vercel-blob`; defaults to blob when token present, else local. Must be `vercel-blob` (or unset with token) on serverless production. |
 | `ASSET_LOCAL_DIR` | web | local only | Default `.data/uploads`; not writable on Vercel serverless. |
-| `RESEND_API_KEY` | web | optional | When set, invitation emails are sent through Resend; otherwise logged/recorded in `email_notifications`. |
+| `RESEND_API_KEY` | web | optional | When set, invitation/password-reset/verification emails are sent through Resend; otherwise logged/recorded in `email_notifications`. |
 | `EMAIL_FROM` | web | optional | From header for Resend; default `Forma <onboarding@resend.dev>`. |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | web | optional | Enables “Continue with GitHub” when both are set. Callback: `<BETTER_AUTH_URL>/api/auth/callback/github`. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | web | optional | Enables “Continue with Google” when both are set. Callback: `<BETTER_AUTH_URL>/api/auth/callback/google`. |
+| `FORMA_ERROR_REPORT_URL` / `FORMA_ERROR_REPORT_TOKEN` | web + collab | optional | POST structured errors as JSON to an external collector (Bearer token optional). |
 | `FORMA_DISABLE_AUTH_RATE_LIMIT` | web | test only | Set to `1` only in test environments if needed. |
+
+See the [Operations runbook](operations.md) for health/metrics endpoints,
+backup/restore, migration rollback, orphan asset cleanup and audit logs.
 
 Never commit `.env` files or secrets. Generate secrets with:
 
@@ -77,17 +83,17 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
    `DATABASE_URL`; manual runs are still supported.
 4. Verify tables (`\dt` or the SQL in `apps/web/tests/integration/db.test.ts`).
    Migration `0007` adds guest link kind + nullable asset creator; `0008` adds
-   `collab_sync_events`.
+   `collab_sync_events`; `0009` adds the `workspace_activity` audit log.
 
 ### Backup/recovery tips
 
-- Use your provider's automated backups/PITR.
+- Use your provider's automated backups/PITR; the full restore procedure,
+  migration rollback policy and orphan asset cleanup schedule are in the
+  [Operations runbook](operations.md).
 - Snapshots in `board_snapshots` are per-board content recovery points; they
   are not a replacement for database backups.
-- Restore/DR procedure: restore the database snapshot, redeploy web/collab
-  with the same `DATABASE_URL`/`COLLAB_JWT_SECRET`, and verify `/api/boards/:id`
-  / WebSocket sync. Guest cookies remain valid until expiry/signing-secret
-  rotation.
+- Verify a restore with `GET /api/health`, the collab `/health` endpoint,
+  sign-in, live editing and an image upload.
 
 ## 3. Web app on Vercel
 

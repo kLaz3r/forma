@@ -23,6 +23,7 @@ import {
   sendEmail,
 } from "@/lib/server/email";
 import { requireWorkspaceAccess } from "@/features/workspaces/server/service";
+import { recordActivity } from "@/features/activity/server/service";
 
 const inviterUsers = alias(users, "inviter_users");
 const responderUsers = alias(users, "responder_users");
@@ -317,9 +318,11 @@ export async function createInvitation(
     .where(eq(users.email, email))
     .limit(1);
   const targetUser = targetUserRows[0];
+  let boardWorkspaceId: string | null = null;
 
   if (scope === "board") {
     const access = await requireBoardAccess(db, inviter.id, targetId, "owner");
+    boardWorkspaceId = access.workspaceId;
     if (targetUser && targetUser.id === access.workspaceOwnerId) {
       throw new ApiError(
         409,
@@ -414,6 +417,19 @@ export async function createInvitation(
   });
   const dto = await loadById(db, id);
   if (!dto) throw new ApiError(500, "INTERNAL_ERROR", "Could not load the invitation.");
+  const activityWorkspaceId = scope === "workspace" ? targetId : boardWorkspaceId;
+  if (activityWorkspaceId) {
+    await recordActivity(db, {
+      workspaceId: activityWorkspaceId,
+      boardId: scope === "board" ? targetId : null,
+      actorId: inviter.id,
+      action: scope === "board" ? "board.invited" : "workspace.invited",
+      targetType: "invitation",
+      targetId: id,
+      targetLabel: email,
+      metadata: { role: roleLabel(scope, options.role), scope },
+    });
+  }
   return { ...dto, token, inviteUrl: buildInvitationUrl(token), emailStatus };
 }
 
@@ -634,6 +650,26 @@ export async function revokeInvitation(
     .where(eq(invitations.id, invitationId));
   const dto = await loadById(db, invitationId);
   if (!dto) throw new ApiError(500, "INTERNAL_ERROR", "Could not load the invitation.");
+  let workspaceId = record.workspaceId;
+  if (record.scope === "board" && record.boardId) {
+    const boardRows = await db
+      .select({ workspaceId: boards.workspaceId })
+      .from(boards)
+      .where(eq(boards.id, record.boardId))
+      .limit(1);
+    workspaceId = boardRows[0]?.workspaceId ?? null;
+  }
+  if (workspaceId) {
+    await recordActivity(db, {
+      workspaceId,
+      boardId: record.scope === "board" ? record.boardId : null,
+      actorId: userId,
+      action: record.scope === "board" ? "board.invitation_revoked" : "workspace.invitation_revoked",
+      targetType: "invitation",
+      targetId: invitationId,
+      targetLabel: record.email,
+    });
+  }
   return dto;
 }
 

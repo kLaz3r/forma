@@ -79,15 +79,33 @@ profiled on this device because no Chromium binary is available on Termux.
   before upload to keep storage/transfer low; PNG exports preload image assets
   before rendering.
 
+## CI budgets and implemented optimisations
+
+- `pnpm --filter @forma/web bench:budget` runs in CI (`quality` job) and fails
+  if 500-element `materializeElements`, bounds, marquee, move/style commit,
+  full-state encode or load exceed generous millisecond budgets. Local sample:
+  materialize ~12 ms, bounds ~0.7 ms, marquee ~0.4 ms, move commit ~0.1 ms,
+  encode ~11 ms, load ~37 ms.
+- **Viewport culling** is implemented in `ElementsLayer`: only elements
+  intersecting the visible world rect (via the incrementally maintained
+  spatial index, plus selected/editing/cropping elements) are mounted in
+  Konva; off-screen elements are unmounted as the viewport pans/zooms.
+- **Minimap throttling**: `Minimap` uses `useThrottledDocElements` (250 ms
+  trailing refresh) so rapid edits do not re-materialise the full document on
+  every change.
+- `performance.spec.ts` E2E opens a persisted 500-element board and asserts
+  interactive load + drag budgets in Chromium (generous limits).
+- Thumbnails/previews use explicit `width`/`height`, lazy loading and async
+  decoding to reduce layout shift and decode work.
+
 ## What to profile next (browser)
 
 - React DevTools Profiler / Konva `batchDraw` counts while dragging a
   multi-selection in a 500-element board.
 - Long-task traces during `fit content` and full document load in Chromium.
-- If needed: viewport culling for off-screen elements (currently all elements
-  are mounted in Konva), shape caching for complex freehand strokes
-  (`perfectDrawEnabled` is already disabled where possible), and lazy/throttled
-  minimap updates for very large boards.
+- Shape caching for complex freehand strokes (`perfectDrawEnabled` is already
+  disabled where possible) and fine-grained minimap tick rates for very large
+  boards.
 - Image-heavy boards: decode/memory cost of many large images, export
   durations with embedded SVG data URIs, and upload throughput under network
   throttling.
