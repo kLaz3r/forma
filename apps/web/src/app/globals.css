@@ -333,6 +333,116 @@
   background-image: radial-gradient(circle, rgb(226 232 240 / 0.16) 1px, transparent 1px);
 }
 
+/* Landing page motion ---------------------------------------------------- */
+@keyframes forma-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -9px;
+  }
+}
+
+@keyframes forma-drift-maya {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  35% {
+    transform: translate(64px, -22px);
+  }
+  70% {
+    transform: translate(20px, 24px);
+  }
+}
+
+@keyframes forma-drift-jordan {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  40% {
+    transform: translate(-46px, 18px);
+  }
+  75% {
+    transform: translate(18px, -28px);
+  }
+}
+
+@keyframes forma-pulse-ring {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes forma-dash-flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+@keyframes forma-gradient-pan {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.forma-animate-float {
+  animation: forma-float 6.5s ease-in-out infinite;
+}
+
+.forma-animate-float-slow {
+  animation: forma-float 8s ease-in-out -2.5s infinite;
+}
+
+.forma-cursor-maya {
+  animation: forma-drift-maya 9s ease-in-out infinite;
+}
+
+.forma-cursor-jordan {
+  animation: forma-drift-jordan 11s ease-in-out -3s infinite;
+}
+
+.forma-pulse-ring {
+  animation: forma-pulse-ring 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.forma-dash-flow {
+  animation: forma-dash-flow 1.2s linear infinite;
+}
+
+.forma-gradient-text {
+  background-image: linear-gradient(90deg, var(--primary), #8b5cf6 45%, #ec4899 75%, var(--primary));
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: forma-gradient-pan 7s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forma-animate-float,
+  .forma-animate-float-slow,
+  .forma-cursor-maya,
+  .forma-cursor-jordan,
+  .forma-pulse-ring,
+  .forma-dash-flow,
+  .forma-gradient-text {
+    animation: none;
+  }
+}
+
 html {
   background-color: var(--background);
 }
